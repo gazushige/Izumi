@@ -1,16 +1,23 @@
 import { Hono } from "hono";
+import { createAuth, type Env } from "./auth";
 
 import { adminOnly } from "./middleware/admin";
 import { requirePermission } from "./middleware/require-permission";
 
-const app = new Hono();
+const app = new Hono<{ Bindings: Env }>();
+
+// Better Auth のハンドラー設定
+app.on(["POST", "GET"], "/api/auth/*", (c) => {
+  const auth = createAuth(c.env);
+  return auth.handler(c.req.raw);
+});
 
 app.get("/api/health", (c) => {
   return c.json({ message: "API is running",status:200 });
 });
 
 // 管理者専用API
-const adminApi = new Hono();
+const adminApi = new Hono<{ Bindings: Env }>();
 
 adminApi.use("*", adminOnly);
 

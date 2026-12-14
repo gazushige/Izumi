@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1796609345964,
-      "tag": "0000_fantastic_iron_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1796626599819,
-      "tag": "0001_good_daredevil",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1796628795315,
-      "tag": "0002_redundant_meltdown",
+      "when": 1797232604393,
+      "tag": "0000_hot_sebastian_shaw",
       "breakpoints": true
     }
   ]

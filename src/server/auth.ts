@@ -40,7 +40,7 @@ export function createAuth(env: Env) {
 
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
+      requireEmailVerification: false,
     },
     socialProviders: {
       google: {
