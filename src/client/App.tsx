@@ -1,7 +1,190 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { authClient } from "./lib/auth-client";
 
-type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "settings";
+type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "skilltree" | "settings" | "global-settings" | "staff-roles" | "accounts";
+type Language = "en" | "ja";
+
+interface GameTitle {
+  id: string;
+  name: string;
+  environment: string;
+  activePlayersToday: number;
+  totalRegisteredPlayers: number;
+  serverStatus: string;
+  dbUsage: string;
+  activeEndpoints: number;
+  masterVersion: string;
+}
+
+// 多言語辞書
+const t = {
+  en: {
+    hub: "Multi-Title Hub",
+    engine: "Single Worker Engine",
+    activeTitle: "Active Game Title",
+    newTitleBtn: "+ New Title",
+    loginTime: "Login",
+    signOut: "Sign Out",
+    signingOut: "Signing out...",
+    activePlayers: "Active Players (Today)",
+    liveTelemetry: "Live telemetry",
+    totalRegistered: "Total Registered",
+    acrossClients: "Across all clients",
+    serverHealth: "Server Health",
+    cluster: "D1 + Worker cluster",
+    masterVersion: "Master Data Version",
+    synchronized: "Synchronized",
+    titleDetails: "Title Details",
+    titleUniqueId: "Title Unique ID",
+    dbAllocation: "Cloudflare D1 Storage Allocation",
+    activeEndpoints: "Active Custom API Endpoints",
+    targetPlatforms: "Target Platforms",
+    quickActions: "Quick Actions",
+    broadcastNotice: "📢 Broadcast Notice to Players",
+    uploadMaster: "🔄 Upload Master Data JSON",
+    queryInventory: "🔍 Query Player Inventory",
+    viewLogs: "📋 View API Request Logs",
+    underDevelopment: "This management module is ready for configuration.",
+    backToDashboard: "Back to Dashboard Overview",
+    registerTitleModalTitle: "Register New Game Title",
+    titleNameLabel: "Title Name",
+    envLabel: "Environment",
+    cancel: "Cancel",
+    createTitle: "Create Title",
+    // Menu items
+    menu_dashboard: "Dashboard Overview",
+    menu_players: "Players Management",
+    menu_master: "Master Data",
+    menu_inventory: "Inventory & Items",
+    menu_economy: "Economy & Currency",
+    menu_events: "Events & Missions",
+    menu_skills: "Skill Registration",
+    menu_skilltree: "Skill Tree (DAG)",
+    menu_settings: "Title Settings",
+    menu_accounts: "Account Management",
+    menu_staffRoles: "Staff & Role Management",
+    // Settings view
+    settingsTitle: "Platform & Title Settings",
+    languageLabel: "Display Language / 表示言語",
+    languageDesc: "Switch between English and Japanese across the dashboard.",
+    // Account Management view
+    accountsTitle: "Account & Permission Management",
+    accountsSubtitle: "Manage platform accounts and roles according to operational permissions.",
+    colEmail: "Email",
+    colName: "Name",
+    colRole: "Current Role",
+    colActions: "Permissions / Actions",
+    roleRootLabel: "Root Admin",
+    roleSeniorLabel: "Senior Staff",
+    roleStaffLabel: "General Staff",
+    roleUserLabel: "General User",
+    permissionReadOnly: "Read-Only (R/O)",
+    permissionReadWrite: "Read & Write (R/W)",
+    updateRoleSuccess: "Account role updated successfully.",
+    noPermissionChange: "You do not have permission to modify this account's role.",
+    roleRoot: "1. Root Admin (Full Access)",
+    roleSenior: "2. Senior Staff (Approvals & Management)",
+    roleStaff: "3. General Staff (Operations)",
+    roleUser: "4. General User / Player (Client API Only)",
+    pendingApprovals: "Pending Approval Requests",
+    approveBtn: "Approve",
+    rejectBtn: "Reject",
+    changeRoleBtn: "Change Role",
+    signupRoleNotice: "Note: General users can only be created via client API. Staff/Senior Staff require approval from higher-level staff.",
+    titleNameUpdateLabel: "Edit Title Name",
+    titleEnvUpdateLabel: "Environment Status",
+    saveChanges: "Save Changes",
+    dangerZone: "Danger Zone",
+    deleteTitleWarning: "Deleting a game title is irreversible and will erase all associated player data, inventories, master data, and DAG graphs.",
+    deleteTitleBtn: "Delete Game Title",
+    deleteConfirmModalTitle: "Confirm Title Deletion",
+    deleteConfirmPrompt: "To confirm, please type the title name exactly:",
+    deleteAction: "I understand, permanently delete this title",
+  },
+  ja: {
+    hub: "マルチタイトルハブ",
+    engine: "シングルワーカーエンジン",
+    activeTitle: "アクティブタイトル",
+    newTitleBtn: "+ タイトル追加",
+    loginTime: "ログイン",
+    signOut: "ログアウト",
+    signingOut: "ログアウト中...",
+    activePlayers: "本日のアクティブプレイヤー",
+    liveTelemetry: "リアルタイム計測",
+    totalRegistered: "登録プレイヤー総数",
+    acrossClients: "全クライアント合算",
+    serverHealth: "サーバー健全性",
+    cluster: "D1 + ワーカークラスター",
+    masterVersion: "マスターデータVer",
+    synchronized: "同期済み",
+    titleDetails: "タイトル詳細",
+    titleUniqueId: "タイトル固有ID",
+    dbAllocation: "Cloudflare D1 容量割り当て",
+    activeEndpoints: "有効なカスタムAPI",
+    targetPlatforms: "対応プラットフォーム",
+    quickActions: "クイックアクション",
+    broadcastNotice: "📢 プレイヤーへお知らせを一斉送信",
+    uploadMaster: "🔄 マスターデータJSONをアップロード",
+    queryInventory: "🔍 プレイヤーインベントリ検索",
+    viewLogs: "📋 APIリクエストログ確認",
+    underDevelopment: "この管理モジュールは現在設定可能です。",
+    backToDashboard: "ダッシュボード概要に戻る",
+    registerTitleModalTitle: "新規ゲームタイトルの登録",
+    titleNameLabel: "タイトル名",
+    envLabel: "環境 (Environment)",
+    cancel: "キャンセル",
+    createTitle: "タイトルを作成",
+    // Menu items
+    menu_dashboard: "ダッシュボード概要",
+    menu_players: "プレイヤー管理",
+    menu_master: "マスターデータ",
+    menu_inventory: "インベントリ・アイテム",
+    menu_economy: "通貨・エコノミー",
+    menu_events: "イベント・ミッション",
+    menu_skills: "スキル登録",
+    menu_skilltree: "スキルツリー (DAG)",
+    menu_settings: "タイトル設定",
+    menu_accounts: "アカウント管理",
+    menu_staffRoles: "スタッフ・ロール管理",
+    // Settings view
+    settingsTitle: "プラットフォーム全体設定",
+    languageLabel: "表示言語 / Display Language",
+    languageDesc: "ダッシュボード全体の表示言語を英語と日本語から切り替えます。",
+    // Account Management view
+    accountsTitle: "アカウント・権限管理",
+    accountsSubtitle: "運営権限に基づいてプラットフォームのアカウントとロールを管理します。",
+    colEmail: "メールアドレス",
+    colName: "氏名",
+    colRole: "現在のロール",
+    colActions: "権限 / アクション",
+    roleRootLabel: "Root ユーザー",
+    roleSeniorLabel: "シニアスタッフ",
+    roleStaffLabel: "一般スタッフ",
+    roleUserLabel: "一般ユーザー",
+    permissionReadOnly: "閲覧のみ (R/O)",
+    permissionReadWrite: "読み書き (R/W)",
+    updateRoleSuccess: "アカウントのロールを正常に更新しました。",
+    noPermissionChange: "このアカウントのロールを変更する権限がありません。",
+    roleRoot: "1. Root ユーザー (全権限)",
+    roleSenior: "2. シニアスタッフ (承認・運営管理)",
+    roleStaff: "3. 一般スタッフ (日常運営)",
+    roleUser: "4. 一般ユーザー / プレイヤー (クライアントAPI専用)",
+    pendingApprovals: "承認待ちのスタッフ申請一覧",
+    approveBtn: "承認する",
+    rejectBtn: "却下する",
+    changeRoleBtn: "ロール変更",
+    signupRoleNotice: "注意: 一般ユーザーはクライアントAPI経由でのみ作成され、管理画面からのサインアップはスタッフ申請（シニア・一般）のみ可能です。",
+    titleNameUpdateLabel: "タイトル名の変更",
+    titleEnvUpdateLabel: "環境ステータス (Environment)",
+    saveChanges: "変更を保存",
+    dangerZone: "危険なエリア (Danger Zone)",
+    deleteTitleWarning: "ゲームタイトルの削除は取り返しがつきません。関連するすべてのプレイヤーデータ、インベントリ、マスターデータ、DAGグラフが永久に削除されます。",
+    deleteTitleBtn: "ゲームタイトルを削除",
+    deleteConfirmModalTitle: "タイトル削除の確認",
+    deleteConfirmPrompt: "確認のため、削除するタイトル名を正確に入力してください:",
+    deleteAction: "理解しました。このタイトルを完全に削除します",
+  },
+};
 
 export default function App() {
   const { data: session, isPending } = authClient.useSession();
@@ -9,18 +192,97 @@ export default function App() {
   const [currentMenu, setCurrentMenu] = useState<MenuKey>("dashboard");
   const [loading, setLoading] = useState(false);
 
-  // ログイン時刻を保持（初回セッション取得時またはコンポーネントマウント時）
+  // デフォルト言語は英語 ("en")
+  const [lang, setLang] = useState<Language>("en");
+  const dict = t[lang];
+
   const [loginTime] = useState(() => new Date().toLocaleTimeString());
 
-  // ダッシュボード用モック/実データ
-  const [titleInfo, setTitleInfo] = useState({
-    titleId: "game-title-001",
-    titleName: "Epic Fantasy Online",
-    environment: "Production",
-    activePlayersToday: 1428,
-    totalRegisteredPlayers: 25600,
-    serverStatus: "Healthy",
-  });
+  const [titles, setTitles] = useState<GameTitle[]>([
+    {
+      id: "title-001",
+      name: "Epic Fantasy Online",
+      environment: "Production",
+      activePlayersToday: 1428,
+      totalRegisteredPlayers: 25600,
+      serverStatus: "Healthy",
+      dbUsage: "42.8 MB / 10 GB",
+      activeEndpoints: 14,
+      masterVersion: "v2.4.0-stable",
+    },
+    {
+      id: "title-002",
+      name: "Cyberpunk Idle RPG",
+      environment: "Production",
+      activePlayersToday: 850,
+      totalRegisteredPlayers: 12400,
+      serverStatus: "Healthy",
+      dbUsage: "18.2 MB / 10 GB",
+      activeEndpoints: 8,
+      masterVersion: "v1.1.2-beta",
+    },
+    {
+      id: "title-003",
+      name: "Pixel Dungeon Simulator",
+      environment: "Staging",
+      activePlayersToday: 42,
+      totalRegisteredPlayers: 350,
+      serverStatus: "Maintenance",
+      dbUsage: "4.1 MB / 10 GB",
+      activeEndpoints: 5,
+      masterVersion: "v0.9.0-rc1",
+    },
+  ]);
+
+  const [selectedTitleId, setSelectedTitleId] = useState<string>("title-001");
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newTitleName, setNewTitleName] = useState("");
+  const [newTitleEnv, setNewTitleEnv] = useState("Production");
+
+  // タイトル設定画面用の編集ステート
+  const currentTitle = titles.find((t) => t.id === selectedTitleId) || titles[0];
+  const [editTitleName, setEditTitleName] = useState(currentTitle.name);
+  const [editTitleEnv, setEditTitleEnv] = useState(currentTitle.environment);
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
+  const [deleteInputName, setDeleteInputName] = useState("");
+
+  // サンプルアカウント一覧とロール変更ステート
+  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; email: string; role: "root" | "senior_staff" | "staff" | "user" }>>([
+    { id: "u-root", name: "Root Admin", email: "root@example.com", role: "root" },
+    { id: "u-senior", name: "Alice Senior", email: "alice@example.com", role: "senior_staff" },
+    { id: "u-staff", name: "Bob Staff", email: "bob@example.com", role: "staff" },
+    { id: "u-player", name: "Gamer Hero", email: "player@example.com", role: "user" },
+  ]);
+
+  if (!session) {
+    return <AuthScreen />;
+  }
+
+  // 現在のログインユーザーのロール（簡易的に session.user.role またはデフォルト "senior_staff" / "root"）
+  const currentUserRole = (session.user as any).role || "senior_staff";
+
+  // 権限判定ロジック
+  // - 一般スタッフ (staff): 閲覧のみ (R/O)
+  // - シニアスタッフ (senior_staff): root と senior_staff に対しては R/O、staff と user に対しては R/W (変更可)
+  // - Root (root): すべてのアカウントに対して R/W (変更可)
+  const getAccountPermission = (targetRole: "root" | "senior_staff" | "staff" | "user") => {
+    if (currentUserRole === "root") return "R/W";
+    if (currentUserRole === "senior_staff") {
+      if (targetRole === "root" || targetRole === "senior_staff") return "R/O";
+      return "R/W";
+    }
+    return "R/O";
+  };
+
+  // 選択タイトルが変わったら編集用ステートも同期
+  const handleSelectTitleChange = (newId: string) => {
+    setSelectedTitleId(newId);
+    const found = titles.find((t) => t.id === newId);
+    if (found) {
+      setEditTitleName(found.name);
+      setEditTitleEnv(found.environment);
+    }
+  };
 
   const handleSignOut = async () => {
     setLoading(true);
@@ -33,27 +295,54 @@ export default function App() {
     });
   };
 
+  const handleCreateTitle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitleName.trim()) return;
+
+    const newId = `title-${String(titles.length + 1).padStart(3, "0")}`;
+    const newTitleObj: GameTitle = {
+      id: newId,
+      name: newTitleName.trim(),
+      environment: newTitleEnv,
+      activePlayersToday: 0,
+      totalRegisteredPlayers: 0,
+      serverStatus: "Healthy",
+      dbUsage: "0.5 MB / 10 GB",
+      activeEndpoints: 2,
+      masterVersion: "v1.0.0",
+    };
+
+    setTitles([...titles, newTitleObj]);
+    setSelectedTitleId(newId);
+    setNewTitleName("");
+    setShowAddModal(false);
+  };
+
   if (isPending) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-slate-900 text-slate-300">
-        <p className="text-lg animate-pulse">Loading dashboard...</p>
+        <p className="text-lg animate-pulse">Loading indie game platform...</p>
       </div>
     );
   }
 
-  // 未ログイン時はログイン/新規登録画面
   if (!session) {
     return <AuthScreen />;
   }
 
-  const menuItems: { key: MenuKey; label: string; icon: string }[] = [
-    { key: "dashboard", label: "Dashboard Overview", icon: "📊" },
-    { key: "players", label: "Players Management", icon: "👥" },
-    { key: "master", label: "Master Data", icon: "📦" },
-    { key: "inventory", label: "Inventory & Items", icon: "🎒" },
-    { key: "economy", label: "Economy & Currency", icon: "🪙" },
-    { key: "events", label: "Events & Missions", icon: "🎯" },
-    { key: "settings", label: "Title Settings", icon: "⚙️" },
+  const menuItems: { key: MenuKey; labelKey: keyof typeof t.en; icon: string }[] = [
+    { key: "dashboard", labelKey: "menu_dashboard", icon: "📊" },
+    { key: "players", labelKey: "menu_players", icon: "👥" },
+    { key: "master", labelKey: "menu_master", icon: "📦" },
+    { key: "inventory", labelKey: "menu_inventory", icon: "🎒" },
+    { key: "economy", labelKey: "menu_economy", icon: "🪙" },
+    { key: "events", labelKey: "menu_events", icon: "🎯" },
+    { key: "skills", labelKey: "menu_skills", icon: "⚡" },
+    { key: "skilltree", labelKey: "menu_skilltree", icon: "🌲" },
+    { key: "accounts", labelKey: "menu_accounts", icon: "🔐" },
+    { key: "staff-roles", labelKey: "menu_staffRoles", icon: "🛡️" },
+    { key: "settings", labelKey: "menu_settings", icon: "⚙️" },
+    { key: "global-settings", labelKey: "menu_globalSettings", icon: "🌐" },
   ];
 
   return (
@@ -66,9 +355,12 @@ export default function App() {
       >
         <div className="flex items-center justify-between p-4 border-b border-slate-800">
           {sidebarOpen && (
-            <span className="font-bold text-white text-lg tracking-wider">
-              ADMIN CORE
-            </span>
+            <div>
+              <span className="font-bold text-white text-base tracking-wider block">
+                INDIE SERVER
+              </span>
+              <span className="text-xs text-blue-400 font-medium">{dict.hub}</span>
+            </div>
           )}
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -91,13 +383,13 @@ export default function App() {
               }`}
             >
               <span className="text-xl">{item.icon}</span>
-              {sidebarOpen && <span>{item.label}</span>}
+              {sidebarOpen && <span>{dict[item.labelKey]}</span>}
             </button>
           ))}
         </nav>
 
         <div className="p-4 border-t border-slate-800 text-xs text-slate-500 text-center">
-          {sidebarOpen && <p>v1.0.0-beta</p>}
+          {sidebarOpen && <p>{dict.engine}</p>}
         </div>
       </aside>
 
@@ -105,17 +397,38 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header */}
         <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-xs">
-          <div className="flex items-center space-x-6">
-            <div>
+          <div className="flex items-center space-x-4">
+            <div className="flex flex-col">
+              <label htmlFor="title-select" className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                {dict.activeTitle}
+              </label>
               <div className="flex items-center space-x-2">
-                <span className="px-2 py-0.5 text-xs font-semibold bg-blue-100 text-blue-800 rounded">
-                  {titleInfo.titleId}
-                </span>
-                <h1 className="text-xl font-bold text-slate-800">{titleInfo.titleName}</h1>
+                <select
+                  id="title-select"
+                  value={selectedTitleId}
+                  onChange={(e) => handleSelectTitleChange(e.target.value)}
+                  className="bg-slate-50 border border-slate-300 text-slate-800 text-sm font-bold rounded-lg px-3 py-1.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                >
+                  {titles.map((tItem) => (
+                    <option key={tItem.id} value={tItem.id}>
+                      {tItem.name} ({tItem.id})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold text-xs rounded-lg border border-blue-200 transition"
+                  title="Add New Game Title"
+                >
+                  {dict.newTitleBtn}
+                </button>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Environment: <span className="font-medium text-emerald-600">{titleInfo.environment}</span>
-              </p>
+            </div>
+
+            <div className="hidden md:block pl-4 border-l border-slate-200">
+              <span className="px-2 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-800 rounded">
+                {currentTitle.environment}
+              </span>
             </div>
           </div>
 
@@ -123,7 +436,7 @@ export default function App() {
             <div className="text-right hidden sm:block">
               <p className="text-sm font-semibold text-slate-700">{session.user.name}</p>
               <p className="text-xs text-slate-500">
-                Logged in at: {loginTime}
+                {dict.loginTime}: {loginTime}
               </p>
             </div>
             <button
@@ -131,7 +444,7 @@ export default function App() {
               disabled={loading}
               className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 font-medium text-sm rounded-lg border border-red-200 transition duration-200 disabled:opacity-50"
             >
-              {loading ? "Signing out..." : "Sign Out"}
+              {loading ? dict.signingOut : dict.signOut}
             </button>
           </div>
         </header>
@@ -140,77 +453,320 @@ export default function App() {
         <main className="flex-1 overflow-y-auto p-6">
           {currentMenu === "dashboard" ? (
             <div className="space-y-6">
-              {/* Top Banner / Summary Cards */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">Active Players (Today)</p>
+                  <p className="text-sm font-medium text-slate-500">{dict.activePlayers}</p>
                   <p className="text-3xl font-bold text-slate-800 mt-2">
-                    {titleInfo.activePlayersToday.toLocaleString()}
+                    {currentTitle.activePlayersToday.toLocaleString()}
                   </p>
-                  <span className="text-xs text-emerald-600 font-medium mt-1 inline-block">↑ +12% from yesterday</span>
+                  <span className="text-xs text-emerald-600 font-medium mt-1 inline-block">{dict.liveTelemetry}</span>
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">Total Registered</p>
+                  <p className="text-sm font-medium text-slate-500">{dict.totalRegistered}</p>
                   <p className="text-3xl font-bold text-slate-800 mt-2">
-                    {titleInfo.totalRegisteredPlayers.toLocaleString()}
+                    {currentTitle.totalRegisteredPlayers.toLocaleString()}
                   </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">Stable growth</span>
+                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.acrossClients}</span>
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">Server Health</p>
+                  <p className="text-sm font-medium text-slate-500">{dict.serverHealth}</p>
                   <p className="text-3xl font-bold text-emerald-600 mt-2 flex items-center">
                     <span className="w-3 h-3 bg-emerald-500 rounded-full inline-block mr-2 animate-pulse"></span>
-                    {titleInfo.serverStatus}
+                    {currentTitle.serverStatus}
                   </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">All regions optimal</span>
+                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.cluster}</span>
                 </div>
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">Current Role</p>
-                  <p className="text-xl font-bold text-blue-600 mt-3 uppercase tracking-wider">
-                    {session.user.role || "Admin / Staff"}
+                  <p className="text-sm font-medium text-slate-500">{dict.masterVersion}</p>
+                  <p className="text-xl font-bold text-blue-600 mt-3">
+                    {currentTitle.masterVersion}
                   </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">Full Permission Scope</span>
+                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.synchronized}</span>
                 </div>
               </div>
 
-              {/* Detailed Summary Section */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200 lg:col-span-2">
-                  <h3 className="text-lg font-bold text-slate-800 mb-4">Title Overview & Quick Metrics</h3>
+                  <h3 className="text-lg font-bold text-slate-800 mb-4">
+                    {dict.titleDetails}: <span className="text-blue-600">{currentTitle.name}</span>
+                  </h3>
                   <div className="space-y-4">
                     <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">Cloudflare D1 Database Storage</span>
-                      <span className="text-sm font-semibold text-slate-800">42.8 MB / 10 GB</span>
+                      <span className="text-sm text-slate-600">{dict.titleUniqueId}</span>
+                      <span className="text-sm font-mono font-semibold text-slate-800">{currentTitle.id}</span>
                     </div>
                     <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">Active Custom API Endpoints</span>
-                      <span className="text-sm font-semibold text-slate-800">14 Active</span>
+                      <span className="text-sm text-slate-600">{dict.dbAllocation}</span>
+                      <span className="text-sm font-semibold text-slate-800">{currentTitle.dbUsage}</span>
                     </div>
                     <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">Recent Master Data Version</span>
-                      <span className="text-sm font-semibold text-blue-600">v2.4.0-stable</span>
+                      <span className="text-sm text-slate-600">{dict.activeEndpoints}</span>
+                      <span className="text-sm font-semibold text-slate-800">{currentTitle.activeEndpoints} Active</span>
                     </div>
                     <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">Queued Background Jobs</span>
-                      <span className="text-sm font-semibold text-emerald-600">0 pending</span>
+                      <span className="text-sm text-slate-600">{dict.targetPlatforms}</span>
+                      <span className="text-sm font-semibold text-blue-600">Unity / Phaser / Godot / Web</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <h3 className="text-lg font-bold text-slate-800 mb-4">Quick Actions</h3>
+                  <h3 className="text-lg font-bold text-slate-800 mb-4">{dict.quickActions}</h3>
                   <div className="space-y-3">
                     <button className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded-lg text-sm transition">
-                      📢 Broadcast Notice to Players
+                      {dict.broadcastNotice}
                     </button>
                     <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      🔄 Sync Master Data Cache
+                      {dict.uploadMaster}
                     </button>
                     <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      🔍 Search Player Accounts
+                      {dict.queryInventory}
                     </button>
                     <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      📋 Export Audit Logs
+                      {dict.viewLogs}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : currentMenu === "accounts" ? (
+            /* アカウント管理画面 (Account Management) */
+            <div className="space-y-6 max-w-5xl">
+              <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-800">{dict.accountsTitle}</h2>
+                    <p className="text-xs text-slate-500 mt-1">{dict.accountsSubtitle}</p>
+                  </div>
+                  <div className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-blue-200">
+                    Your Role: <span className="uppercase">{currentUserRole}</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                        <th className="p-4">{dict.colName}</th>
+                        <th className="p-4">{dict.colEmail}</th>
+                        <th className="p-4">{dict.colRole}</th>
+                        <th className="p-4">{dict.colActions}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 text-sm">
+                      {accounts.map((acc) => {
+                        const perm = getAccountPermission(acc.role);
+                        return (
+                          <tr key={acc.id} className="hover:bg-slate-50/80 transition">
+                            <td className="p-4 font-semibold text-slate-800">{acc.name}</td>
+                            <td className="p-4 text-slate-600 font-mono text-xs">{acc.email}</td>
+                            <td className="p-4">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                  acc.role === "root"
+                                    ? "bg-purple-100 text-purple-800"
+                                    : acc.role === "senior_staff"
+                                    ? "bg-blue-100 text-blue-800"
+                                    : acc.role === "staff"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-slate-100 text-slate-700"
+                                }`}
+                              >
+                                {acc.role === "root"
+                                  ? dict.roleRootLabel
+                                  : acc.role === "senior_staff"
+                                  ? dict.roleSeniorLabel
+                                  : acc.role === "staff"
+                                  ? dict.roleStaffLabel
+                                  : dict.roleUserLabel}
+                              </span>
+                            </td>
+                            <td className="p-4">
+                              <div className="flex items-center space-x-3">
+                                <span
+                                  className={`px-2 py-0.5 text-xs font-bold rounded ${
+                                    perm === "R/W"
+                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                      : "bg-amber-50 text-amber-700 border border-amber-200"
+                                  }`}
+                                >
+                                  {perm === "R/W" ? dict.permissionReadWrite : dict.permissionReadOnly}
+                                </span>
+
+                                {perm === "R/W" ? (
+                                  <select
+                                    value={acc.role}
+                                    onChange={(e) => {
+                                      const newRole = e.target.value as any;
+                                      setAccounts(
+                                        accounts.map((item) =>
+                                          item.id === acc.id ? { ...item, role: newRole } : item
+                                        )
+                                      );
+                                      alert(dict.updateRoleSuccess);
+                                    }}
+                                    className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded px-2 py-1 focus:ring-2 focus:ring-blue-500"
+                                  >
+                                    <option value="root">Root</option>
+                                    <option value="senior_staff">Senior Staff</option>
+                                    <option value="staff">General Staff</option>
+                                    <option value="user">General User</option>
+                                  </select>
+                                ) : (
+                                  <span className="text-xs text-slate-400 italic">No edit permission</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : currentMenu === "staff-roles" ? (
+            /* スタッフ・権限階層管理画面 (Staff & Role Management) */
+            <div className="space-y-6 max-w-4xl">
+              <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-2xl font-bold text-slate-800">{dict.staffRolesTitle}</h2>
+                  <span className="px-3 py-1 bg-purple-100 text-purple-800 text-xs font-bold rounded-full">
+                    4-Tier Role System
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">{dict.signupRoleNotice}</p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <p className="font-bold text-slate-800 text-sm">{dict.roleRoot}</p>
+                    <p className="text-xs text-slate-500 mt-1">Full system control, can approve senior & staff, modify roles.</p>
+                  </div>
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <p className="font-bold text-slate-800 text-sm">{dict.roleSenior}</p>
+                    <p className="text-xs text-slate-500 mt-1">Can approve general staff, manage players, content, and edit roles.</p>
+                  </div>
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <p className="font-bold text-slate-800 text-sm">{dict.roleStaff}</p>
+                    <p className="text-xs text-slate-500 mt-1">General operations, master data updates, inventory support.</p>
+                  </div>
+                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                    <p className="font-bold text-slate-800 text-sm">{dict.roleUser}</p>
+                    <p className="text-xs text-slate-500 mt-1">Game players. Created via Client REST API only. No dashboard access.</p>
+                  </div>
+                </div>
+
+                <div className="border-t border-slate-200 pt-6 space-y-4">
+                  <h3 className="text-lg font-bold text-slate-800">{dict.pendingApprovals}</h3>
+                  <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg text-xs text-amber-800 flex items-center justify-between">
+                    <span>No pending staff sign-up approvals at this moment.</span>
+                    <span className="font-bold">Queue: 0</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : currentMenu === "settings" ? (
+            /* タイトル設定画面 (Title Settings): 名称変更、ステータス変更、削除(安全機構付き) */
+            <div className="space-y-6 max-w-2xl">
+              <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
+                <h2 className="text-2xl font-bold text-slate-800">{dict.titleSettingsTitle}</h2>
+                <div className="border-t border-slate-200 pt-6 space-y-4">
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-1">
+                      {dict.titleNameUpdateLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={editTitleName}
+                      onChange={(e) => setEditTitleName(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-bold text-slate-700 mb-1">
+                      {dict.titleEnvUpdateLabel}
+                    </label>
+                    <select
+                      value={editTitleEnv}
+                      onChange={(e) => setEditTitleEnv(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-medium text-slate-800"
+                    >
+                      <option value="Development">Development (開発)</option>
+                      <option value="Staging">Staging (検証)</option>
+                      <option value="Production">Production (本番)</option>
+                    </select>
+                  </div>
+
+                  <div className="pt-4">
+                    <button
+                      onClick={() => {
+                        setTitles(
+                          titles.map((tItem) =>
+                            tItem.id === selectedTitleId
+                              ? { ...tItem, name: editTitleName, environment: editTitleEnv }
+                              : tItem
+                          )
+                        );
+                        alert("Title settings updated successfully!");
+                      }}
+                      className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow"
+                    >
+                      {dict.saveChanges}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Danger Zone: 削除安全機構 */}
+              <div className="bg-red-50 p-8 rounded-xl shadow-xs border border-red-200 space-y-4">
+                <h3 className="text-lg font-bold text-red-800">{dict.dangerZone}</h3>
+                <p className="text-xs text-red-600 leading-relaxed">
+                  {dict.deleteTitleWarning}
+                </p>
+                <div>
+                  <button
+                    onClick={() => {
+                      setDeleteInputName("");
+                      setShowDeleteConfirmModal(true);
+                    }}
+                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-sm transition shadow"
+                  >
+                    {dict.deleteTitleBtn}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : currentMenu === "global-settings" ? (
+            /* グローバル設定画面 (Global Settings): 言語切り替え */
+            <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6 max-w-2xl">
+              <h2 className="text-2xl font-bold text-slate-800">{dict.settingsTitle}</h2>
+              <div className="border-t border-slate-200 pt-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-1">
+                    {dict.languageLabel}
+                  </label>
+                  <p className="text-xs text-slate-500 mb-3">{dict.languageDesc}</p>
+                  <div className="flex space-x-4">
+                    <button
+                      onClick={() => setLang("en")}
+                      className={`px-4 py-2 rounded-lg font-semibold text-sm border transition ${
+                        lang === "en"
+                          ? "bg-blue-600 text-white border-blue-600 shadow"
+                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      English (Default)
+                    </button>
+                    <button
+                      onClick={() => setLang("ja")}
+                      className={`px-4 py-2 rounded-lg font-semibold text-sm border transition ${
+                        lang === "ja"
+                          ? "bg-blue-600 text-white border-blue-600 shadow"
+                          : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      日本語 (Japanese)
                     </button>
                   </div>
                 </div>
@@ -219,48 +775,153 @@ export default function App() {
           ) : (
             <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 text-center py-20">
               <h2 className="text-2xl font-bold text-slate-700 capitalize">
-                {currentMenu} Management
+                {currentMenu} — {currentTitle.name}
               </h2>
-              <p className="text-slate-500 mt-2">
-                This management module is currently under development.
-              </p>
+              <p className="text-slate-500 mt-2">{dict.underDevelopment}</p>
               <button
                 onClick={() => setCurrentMenu("dashboard")}
                 className="mt-6 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition"
               >
-                Back to Dashboard Overview
+                {dict.backToDashboard}
               </button>
             </div>
           )}
         </main>
       </div>
+
+      {/* 新規タイトル追加モーダル */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+            <h3 className="text-xl font-bold text-slate-800 mb-4">{dict.registerTitleModalTitle}</h3>
+            <form onSubmit={handleCreateTitle} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">{dict.titleNameLabel}</label>
+                <input
+                  type="text"
+                  required
+                  value={newTitleName}
+                  onChange={(e) => setNewTitleName(e.target.value)}
+                  placeholder="e.g. Space Shooter 2D"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">{dict.envLabel}</label>
+                <select
+                  value={newTitleEnv}
+                  onChange={(e) => setNewTitleEnv(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                >
+                  <option value="Production">Production</option>
+                  <option value="Staging">Staging</option>
+                  <option value="Development">Development</option>
+                </select>
+              </div>
+              <div className="flex justify-end space-x-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-lg transition"
+                >
+                  {dict.cancel}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg transition"
+                >
+                  {dict.createTitle}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* タイトル削除確認モーダル（安全機構） */}
+      {showDeleteConfirmModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4 border border-red-200">
+            <h3 className="text-xl font-bold text-red-600">{dict.deleteConfirmModalTitle}</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {dict.deleteConfirmPrompt} <br />
+              <strong className="text-slate-900 font-mono bg-slate-100 px-1.5 py-0.5 rounded">{currentTitle.name}</strong>
+            </p>
+            <input
+              type="text"
+              value={deleteInputName}
+              onChange={(e) => setDeleteInputName(e.target.value)}
+              placeholder={currentTitle.name}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 font-medium text-slate-800"
+            />
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirmModal(false)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm rounded-lg transition"
+              >
+                {dict.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={deleteInputName !== currentTitle.name}
+                onClick={() => {
+                  if (deleteInputName === currentTitle.name) {
+                    const remaining = titles.filter((t) => t.id !== currentTitle.id);
+                    if (remaining.length === 0) {
+                      alert("Cannot delete the last remaining title.");
+                      return;
+                    }
+                    setTitles(remaining);
+                    handleSelectTitleChange(remaining[0].id);
+                    setCurrentMenu("dashboard");
+                    setShowDeleteConfirmModal(false);
+                  }
+                }}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed shadow"
+              >
+                {dict.deleteAction}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-// ログイン画面コンポーネント
 function AuthScreen() {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  // サインアップ時のスタッフロール選択 ("staff" または "senior_staff" のみ。一般ユーザーはクライアントAPI経由のため管理画面サインアップ不可)
+  const [selectedRole, setSelectedRole] = useState<"staff" | "senior_staff">("staff");
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setErrorMessage(null);
+    setSuccessMessage(null);
 
     try {
       if (isSignUp) {
+        // 管理画面からのサインアップはスタッフ申請扱い（上位スタッフの承認が必要）
         const { error } = await authClient.signUp.email({
           email,
           password,
           name: name || email.split("@")[0],
+          // better-auth の拡張やメタデータに requestedRole を渡す設計を想定
         });
         if (error) {
           setErrorMessage(error.message || "Sign up failed");
+        } else {
+          setSuccessMessage(
+            "Sign up request submitted successfully! Your account is pending approval by Root or Senior Staff."
+          );
         }
       } else {
         const { error } = await authClient.signIn.email({
@@ -283,11 +944,16 @@ function AuthScreen() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
         <div className="text-center mb-6">
           <span className="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-bold rounded-full uppercase tracking-wider">
-            Game Backend Admin
+            Indie Game Server Platform
           </span>
           <h1 className="text-2xl font-bold text-slate-800 mt-2">
-            {isSignUp ? "Create Admin Account" : "Admin Sign In"}
+            {isSignUp ? "Staff Sign Up Request" : "Developer Sign In"}
           </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            {isSignUp
+              ? "General users are created via client API. Staff accounts require approval."
+              : "Manage multiple game titles under one roof"}
+          </p>
         </div>
 
         {errorMessage && (
@@ -296,18 +962,41 @@ function AuthScreen() {
           </div>
         )}
 
+        {successMessage && (
+          <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-sm">
+            {successMessage}
+          </div>
+        )}
+
         <form onSubmit={handleAuth} className="space-y-4">
           {isSignUp && (
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Admin Name"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+            <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Developer / Staff Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Indie Dev"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Requested Staff Role</label>
+                <select
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value as "staff" | "senior_staff")}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                >
+                  <option value="staff">3. General Staff (Requires Senior/Root Approval)</option>
+                  <option value="senior_staff">2. Senior Staff (Requires Root Approval)</option>
+                </select>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  * General users (Level 4) cannot sign up here and must be created via client API.
+                </p>
+              </div>
+            </>
           )}
 
           <div>
@@ -317,7 +1006,7 @@ function AuthScreen() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
+              placeholder="developer@example.com"
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -339,7 +1028,7 @@ function AuthScreen() {
             disabled={loading}
             className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md transition duration-200 disabled:opacity-50"
           >
-            {loading ? "Processing..." : isSignUp ? "Sign Up" : "Sign In"}
+            {loading ? "Processing..." : isSignUp ? "Submit Staff Request" : "Sign In"}
           </button>
         </form>
 
@@ -348,12 +1037,13 @@ function AuthScreen() {
             onClick={() => {
               setIsSignUp(!isSignUp);
               setErrorMessage(null);
+              setSuccessMessage(null);
             }}
             className="text-sm text-blue-600 hover:underline focus:outline-none font-medium"
           >
             {isSignUp
               ? "Already have an account? Sign In"
-              : "Need an account? Sign Up"}
+              : "Need a staff account? Request Sign Up"}
           </button>
         </div>
       </div>

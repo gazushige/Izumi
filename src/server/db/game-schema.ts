@@ -326,6 +326,141 @@ export const guildBbsPosts = sqliteTable(
 );
 
 /**
+ * 14. DAG (Directed Acyclic Graph) ノードテーブル
+ * スキルツリー、マップ、ストーリー分岐、クエストツリーなどで共通利用できる汎用DAGノード定義
+ */
+export const dagNodes = sqliteTable(
+  "dag_nodes",
+  {
+    id: text("id").primaryKey(), // ノードID (例: node_fire_ball_1)
+    titleId: text("title_id").notNull(), // タイトルID
+    graphKey: text("graph_key").notNull(), // グラフ識別子 (例: "skill_tree_mage", "story_act_1", "world_map_zone_a")
+    nodeKey: text("node_key").notNull(), // ノード固有キー (例: "FIRE_1")
+    name: text("name").notNull(), // 表示名
+    description: text("description"), // 説明文
+    metadata: text("metadata"), // 任意の拡張プロパティ (JSON: 座標, コスト, アイテム報酬条件など)
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("dag_nodes_title_graph_node_idx").on(table.titleId, table.graphKey, table.nodeKey),
+    index("dag_nodes_title_graph_idx").on(table.titleId, table.graphKey),
+  ]
+);
+
+/**
+ * 15. DAG (Directed Acyclic Graph) エッジ（依存関係・有向辺）テーブル
+ * fromNodeId から toNodeId への有向辺（例: 前提スキル、ストーリー分岐、隣接マップノード）
+ */
+export const dagEdges = sqliteTable(
+  "dag_edges",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    graphKey: text("graph_key").notNull(),
+    fromNodeId: text("from_node_id")
+      .notNull()
+      .references(() => dagNodes.id, { onDelete: "cascade" }), // 前提ノード
+    toNodeId: text("to_node_id")
+      .notNull()
+      .references(() => dagNodes.id, { onDelete: "cascade" }), // 後続・派生ノード
+    conditionData: text("condition_data"), // 解放・遷移条件などの拡張JSON (例: レベル要件, 消費SP)
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("dag_edges_from_to_idx").on(table.fromNodeId, table.toNodeId),
+    index("dag_edges_graph_idx").on(table.titleId, table.graphKey),
+  ]
+);
+
+/**
+ * 16. プレイヤー別 DAG ノード進行・解放状態テーブル (Player DAG Progress)
+ * プレイヤーがどのスキルを習得したか、どのストーリー/マップノードを通過・クリアしたかを管理
+ */
+export const playerDagProgress = sqliteTable(
+  "player_dag_progress",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    graphKey: text("graph_key").notNull(), // グラフ識別子
+    nodeId: text("node_id")
+      .notNull()
+      .references(() => dagNodes.id, { onDelete: "cascade" }), // 対象ノード
+    status: text("status").notNull(), // "Unlocked", "Completed", "Active" など
+    progressData: text("progress_data"), // 進行度に応じたカスタムデータ (JSON)
+    unlockedAt: integer("unlocked_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_dag_progress_player_node_idx").on(table.playerId, table.nodeId),
+    index("player_dag_progress_player_graph_idx").on(table.playerId, table.graphKey),
+  ]
+);
+
+/**
+ * 17. スキルマスタテーブル (Skills) - 魔法、戦技、パッシブ等キャラクターが覚えるスキル定義
+ * DAGノード (dagNodes) と組み合わせてスキルツリーを構成可能
+ */
+export const skills = sqliteTable(
+  "skills",
+  {
+    id: text("id").primaryKey(), // スキルID (例: skill_fireball)
+    titleId: text("title_id").notNull(), // タイトルID
+    skillKey: text("skill_key").notNull(), // スキル固有キー (例: "FIREBALL")
+    name: text("name").notNull(), // スキル名 (例: "ファイアボール")
+    skillType: text("skill_type").notNull(), // "Active", "Passive", "Buff", "Ultimate"
+    element: text("element"), // 属性 (例: "Fire", "Water", "Physical", "Light")
+    mpCost: integer("mp_cost").default(0).notNull(), // 消費MP/SP
+    cooldownSeconds: integer("cooldown_seconds").default(0).notNull(), // クールダウン時間
+    description: text("description").notNull(), // 効果説明
+    effectData: text("effect_data"), // 効果量やダメージ倍率などの拡張パラメータ (JSON)
+    dagNodeId: text("dag_node_id")
+      .references(() => dagNodes.id, { onDelete: "set null" }), // 紐づくDAGツリーノード (任意)
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("skills_title_key_idx").on(table.titleId, table.skillKey),
+    index("skills_title_type_idx").on(table.titleId, table.skillType),
+    index("skills_dag_node_idx").on(table.dagNodeId),
+  ]
+);
+
+/**
+ * 18. プレイヤースキル習得・装備状況テーブル (Player Skills)
+ * プレイヤーが習得しているスキルと、現在のスロット装備状態などを管理
+ */
+export const playerSkills = sqliteTable(
+  "player_skills",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    skillId: text("skill_id")
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    level: integer("level").default(1).notNull(), // スキルレベル（ツリー内で多段階強化される場合）
+    isEquipped: integer("is_equipped", { mode: "boolean" }).default(false).notNull(), // ショートカット等に装備中か
+    slotIndex: integer("slot_index"), // 装備スロット番号
+    acquiredAt: integer("acquired_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("player_skills_player_skill_idx").on(table.playerId, table.skillId),
+    index("player_skills_player_idx").on(table.playerId),
+  ]
+);
+
+/**
  * リレーション定義
  */
 export const playersRelations = relations(players, ({ one, many }) => ({
@@ -345,6 +480,8 @@ export const playersRelations = relations(players, ({ one, many }) => ({
     references: [guildMembers.playerId],
   }),
   guildBbsPosts: many(guildBbsPosts),
+  playerDagProgress: many(playerDagProgress),
+  playerSkills: many(playerSkills),
 }));
 
 export const virtualCurrenciesRelations = relations(virtualCurrencies, ({ one }) => ({
@@ -427,3 +564,101 @@ export const guildBbsPostsRelations = relations(guildBbsPosts, ({ one }) => ({
     references: [players.id],
   }),
 }));
+
+export const dagNodesRelations = relations(dagNodes, ({ many }) => ({
+  outgoingEdges: many(dagEdges, { relationName: "OutgoingEdges" }),
+  incomingEdges: many(dagEdges, { relationName: "IncomingEdges" }),
+  playerProgress: many(playerDagProgress),
+  skills: many(skills),
+}));
+
+export const skillsRelations = relations(skills, ({ one, many }) => ({
+  dagNode: one(dagNodes, {
+    fields: [skills.dagNodeId],
+    references: [dagNodes.id],
+  }),
+  playerSkills: many(playerSkills),
+}));
+
+export const playerSkillsRelations = relations(playerSkills, ({ one }) => ({
+  player: one(players, {
+    fields: [playerSkills.playerId],
+    references: [players.id],
+  }),
+  skill: one(skills, {
+    fields: [playerSkills.skillId],
+    references: [skills.id],
+  }),
+}));
+
+/**
+ * 19. スタッフ・ロール申請・承認管理テーブル (Staff Approval Requests)
+ * シニアスタッフや一般スタッフのサインアップ申請と承認フローを管理
+ */
+export const staffApprovalRequests = sqliteTable(
+  "staff_approval_requests",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    requestedRole: text(
+      "requested_role"
+    ).notNull() /* "senior_staff" または "staff" */,
+    status: text("status")
+      .default("Pending")
+      .notNull() /* "Pending", "Approved", "Rejected" */,
+    approvedByUserId: text("approved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  },
+  (table) => [
+    index("staff_approval_user_idx").on(table.userId),
+    index("staff_approval_status_idx").on(table.status),
+  ]
+);
+
+export const staffApprovalRequestsRelations = relations(
+  staffApprovalRequests,
+  ({ one }) => ({
+    user: one(user, {
+      fields: [staffApprovalRequests.userId],
+      references: [user.id],
+      relationName: "UserApproval",
+    }),
+    approver: one(user, {
+      fields: [staffApprovalRequests.approvedByUserId],
+      references: [user.id],
+      relationName: "ApproverUser",
+    }),
+  })
+);
+
+
+export const dagEdgesRelations = relations(dagEdges, ({ one }) => ({
+  fromNode: one(dagNodes, {
+    fields: [dagEdges.fromNodeId],
+    references: [dagNodes.id],
+    relationName: "OutgoingEdges",
+  }),
+  toNode: one(dagNodes, {
+    fields: [dagEdges.toNodeId],
+    references: [dagNodes.id],
+    relationName: "IncomingEdges",
+  }),
+}));
+
+export const playerDagProgressRelations = relations(playerDagProgress, ({ one }) => ({
+  player: one(players, {
+    fields: [playerDagProgress.playerId],
+    references: [players.id],
+  }),
+  node: one(dagNodes, {
+    fields: [playerDagProgress.nodeId],
+    references: [dagNodes.id],
+  }),
+}));
+
