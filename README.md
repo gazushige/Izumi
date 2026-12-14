@@ -1,32 +1,345 @@
-# React + TypeScript + Vite
+# Game Backend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Cloudflare Workersを基盤とした、ゲーム開発向けの汎用バックエンドサービスです。
 
-Currently, two official plugins are available:
+PlayFabなどのゲームバックエンドサービスを参考に、認証、プレイヤー管理、インベントリ、通貨、報酬、ランキング、イベントなど、ゲーム運営に必要な共通機能を提供することを目指しています。
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+特定のゲームタイトルやゲームエンジンに依存しない設計とし、複数のゲームプロジェクトから共通して利用できるバックエンドを構築します。
 
-## React Compiler
+## 主な特徴
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **クライアント非依存**：HTTP/JSONによるREST APIを提供し、さまざまなゲームエンジンから利用可能。
+- **認証の一元化**：Better Authによるゲスト認証、SNS認証、アカウント管理。
+- **ゲーム共通機能**：プレイヤー、インベントリ、通貨、報酬、ミッション、イベントなどを管理。
+- **管理ダッシュボード**：React製の管理画面からゲームデータや運営機能を操作。
+- **サーバー権威型設計**：重要なゲームデータや処理をサーバー側で管理。
+- **非同期処理**：Cloudflare QueuesやCron Triggersによる定期処理・大量処理。
+- **低コストな運用基盤**：Cloudflareの各種サービスを活用。
 
-## Expanding the Oxlint configuration
+## 対応クライアント
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+HTTP通信に対応するクライアントであれば、ゲームエンジンを問わず利用できる設計を採用しています。
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+| クライアント | 想定環境 |
+|---|---|
+| Unity | PC・モバイルゲーム |
+| Phaser | ブラウザゲーム |
+| Unreal Engine | PC・コンソールゲーム |
+| Godot | PC・モバイル・ブラウザゲーム |
+| その他 | HTTP/JSON対応クライアント |
+
+特定のゲームエンジン専用SDKへの依存を避け、REST APIを共通インターフェースとします。
+
+必要に応じて、OpenAPI仕様から各言語向けのクライアントSDKを生成できる構成を想定しています。
+
+## 技術スタック
+
+### フロントエンド
+
+| 技術 | 用途 |
+|---|---|
+| React | 管理ダッシュボード |
+| Vite | 開発・ビルド |
+| TypeScript | 開発言語 |
+
+### バックエンド
+
+| 技術 | 用途 |
+|---|---|
+| Hono | REST API |
+| Better Auth | 認証・セッション管理 |
+| Drizzle ORM | データベースアクセス |
+| Zod | 入力検証・スキーマ定義 |
+| OpenAPI | API仕様管理 |
+
+### インフラストラクチャ
+
+| 技術 | 用途 |
+|---|---|
+| Cloudflare Workers | アプリケーション実行環境 |
+| Cloudflare D1 | メインデータベース |
+| Cloudflare KV | キャッシュ |
+| Cloudflare R2 | ファイルストレージ |
+| Cloudflare Queues | 非同期処理 |
+| Cloudflare Cron Triggers | 定期処理 |
+| Cloudflare Workflows | 複数段階の非同期処理（必要に応じて利用） |
+
+### 開発・運用
+
+| 技術 | 用途 |
+|---|---|
+| Wrangler | Cloudflare開発・デプロイ |
+| GitHub Actions | CI/CD |
+| Vitest | テスト |
+
+## アーキテクチャ
+
+React + Viteによる管理ダッシュボードと、HonoによるバックエンドAPIを同一プロジェクト・同一Cloudflare Workerに統合します。
+
+```text
+                  Game Clients
+          +-----------+-----------+
+          |           |           |
+        Unity       Phaser       Godot
+          |           |           |
+          +-----------+-----------+
+                      |
+                 HTTPS / REST
+                      |
+                      v
+          +------------------------+
+          |    Cloudflare Worker   |
+          |                        |
+          |  +------------------+  |
+          |  | React Dashboard  |  |
+          |  +------------------+  |
+          |                        |
+          |  +------------------+  |
+          |  | Hono REST API    |  |
+          |  +------------------+  |
+          |                        |
+          |  +------------------+  |
+          |  | Better Auth      |  |
+          |  +------------------+  |
+          |                        |
+          |  +------------------+  |
+          |  | Services         |  |
+          |  +------------------+  |
+          +------------------------+
+                      |
+                      v
+          +------------------------+
+          | Cloudflare Services    |
+          |                        |
+          | D1 / KV / R2 / Queues  |
+          +------------------------+
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### URL構成
+
+| パス | 用途 |
+|---|---|
+| `/` | 管理ダッシュボード |
+| `/api/v1/*` | プレイヤー向けゲームAPI |
+| `/api/admin/*` | 管理者向けAPI |
+| `/api/auth/*` | 認証API |
+
+管理画面とバックエンドAPIは同一オリジンから提供します。
+
+ゲームクライアントは異なるオリジンからのアクセスを想定し、CORSを適切に管理します。
+
+## 認証
+
+Better Authを認証基盤として採用し、プレイヤーと管理者の認証を一元管理します。
+
+### 対応予定の認証方式
+
+- ゲスト認証
+- メールアドレス・パスワード認証
+- GoogleなどのSNS認証
+- AppleなどのSNS認証
+- パスキー
+- アカウント連携
+
+### 認証方式
+
+| 対象 | 認証方式 |
+|---|---|
+| ゲームクライアント | Bearer Token |
+| 管理ダッシュボード | HttpOnly Cookie |
+
+ゲームクライアントは認証後に取得したセッショントークンを使用してAPIにアクセスします。
+
+認証情報とゲーム内プレイヤー情報は分離し、独自のPlayer IDによってゲームデータを管理します。
+
+## 主な提供機能
+
+### アカウント・プレイヤー管理
+
+- アカウント認証
+- ゲストアカウント
+- SNSアカウント連携
+- プレイヤー情報管理
+- BAN・利用停止
+
+### マスターデータ管理
+
+ゲームタイトルごとのマスターデータを管理します。
+
+- Character
+- Item
+- Equipment
+- Skill
+- Enemy
+- Stage
+- Recipe
+- Shop
+- Reward Table
+- Mission
+- Event
+
+### Title Data / User Data
+
+PlayFabのTitle Data / User Dataに相当する汎用KVストレージを提供します。
+
+アクセス権限は以下の3種類を想定しています。
+
+| 権限 | ゲームクライアント | サーバー・管理画面 |
+|---|---|---|
+| R/W | 読み書き可能 | 読み書き可能 |
+| RO | 読み取り専用 | 読み書き可能 |
+| Internal | アクセス不可 | 読み書き可能 |
+
+ValueはJSON形式で保存し、Key単位で管理します。
+
+### Inventory / Economy
+
+- アイテム所持数管理
+- アイテム追加・消費
+- 通貨残高管理
+- 通貨追加・消費
+- 取引履歴
+
+通貨やインベントリなど、整合性が重要なデータは専用のデータ構造で管理します。
+
+### Reward
+
+- 報酬テーブル
+- 報酬抽選
+- 報酬配布
+- 配布履歴
+
+### Mission / Achievement
+
+- ミッション管理
+- ミッション進捗
+- 達成判定
+- 報酬受取
+- 実績管理
+
+### Login Bonus
+
+- ログインボーナス設定
+- 日次ログイン管理
+- 連続ログイン管理
+- 報酬受取
+
+### Event
+
+- イベント設定
+- 開催期間管理
+- イベント進捗
+- イベント報酬
+
+### Friend / Guild
+
+- フレンド管理
+- ギルド作成・参加
+- ギルドメンバー管理
+- ギルド権限管理
+- ギルド掲示板
+
+リアルタイムチャットではなく、非同期の掲示板方式を基本とします。
+
+### Leaderboard
+
+- ランキング登録
+- ランキング取得
+- プレイヤー順位取得
+- シーズン管理
+
+### Mail / Notice
+
+- プレイヤーメール
+- アイテム添付
+- 一括配布
+- お知らせ
+- 既読管理
+
+### Custom API
+
+ゲーム固有のサーバー処理をTypeScriptモジュールとして追加できる仕組みを提供します。
+
+共通サービスを利用することで、ゲーム固有の処理とバックエンド共通機能を組み合わせられる構成を目指します。
+
+## 管理ダッシュボード
+
+Reactによる管理画面をバックエンドと同一Workerから提供します。
+
+主な管理対象：
+
+- 管理者・権限管理
+- プレイヤー管理
+- マスターデータ管理
+- Title Data / User Data
+- インベントリ・通貨
+- 報酬配布
+- イベント管理
+- ミッション管理
+- ギルド管理
+- メール・お知らせ
+- 非同期ジョブ管理
+- ログ・操作履歴
+
+管理者の権限に応じて操作可能な機能を制御します。
+
+## 非同期処理
+
+Cloudflare Cron TriggersとQueuesを利用して、定期処理や大量処理を実行します。
+
+例えば以下のような処理を想定しています。
+
+- 全ユーザーへの報酬配布
+- イベント関連処理
+- 定期的なデータ更新
+- 大量データの一括処理
+
+大量処理はチャンク単位で実行し、冪等性、リトライ、失敗処理、進捗管理に対応する設計とします。
+
+## セキュリティ方針
+
+- クライアントから送信されたデータを無条件に信用しない。
+- 通貨・インベントリ・報酬などの重要な処理はサーバー側で確定する。
+- 認証・認可はサーバー側で検証する。
+- プレイヤーIDは認証セッションから特定する。
+- API入力値はZodで検証する。
+- Internalデータをクライアントに公開しない。
+- 管理APIは管理者権限を必須とする。
+- 秘密情報をソースコードや公開リポジトリに含めない。
+
+## 開発方針
+
+- TypeScriptを使用する。
+- REST APIを基本とする。
+- API仕様はOpenAPIで管理する。
+- DBスキーマはDrizzleで管理する。
+- DB変更にはマイグレーションを使用する。
+- 業務ロジックはService層に分離する。
+- DBアクセスはRepositoryなどに分離する。
+- 非同期処理は冪等性を考慮する。
+- 特定のゲームエンジンに依存する実装を避ける。
+- 将来的な拡張性と保守性を重視する。
+
+## 実装対象外
+
+初期段階では以下を対象外とします。
+
+- WebSocketによるリアルタイム通信
+- リアルタイムチャット
+- リアルタイムマッチング
+- リアルタイムロビー
+- リアルタイム対戦
+- ゲームエンジン専用サーバー
+- 任意コードのアップロード・動的実行
+
+## 開発状況
+
+本プロジェクトは開発中です。
+
+記載されている機能には、実装済みのものだけでなく、今後の実装を予定しているものも含まれます。
+
+機能の実装状況や仕様については、ソースコードおよび関連ドキュメントを参照してください。
+
+## ライセンス
+
+MITライセンス
