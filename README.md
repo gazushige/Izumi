@@ -1,4 +1,6 @@
-# Game Backend
+# Izumi Backend Server
+
+名前の由来は、物、人、命が集まる場所『泉』から取っています。
 
 Cloudflare Workersを基盤とした、ゲーム開発向けの汎用バックエンドサービスです。
 
@@ -23,7 +25,7 @@ HTTP通信に対応するクライアントであれば、ゲームエンジン�
 | クライアント | 想定環境 |
 |---|---|
 | Unity | PC・モバイルゲーム |
-| Phaser | ブラウザゲーム |
+| Phaser/WebGL | ブラウザゲーム |
 | Unreal Engine | PC・コンソールゲーム |
 | Godot | PC・モバイル・ブラウザゲーム |
 | その他 | HTTP/JSON対応クライアント |
