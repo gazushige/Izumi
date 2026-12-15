@@ -22,6 +22,13 @@
       "when": 1797309835019,
       "tag": "0002_pale_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797316390904,
+      "tag": "0003_wide_sway",
+      "breakpoints": true
     }
   ]
 }

@@ -2,8 +2,9 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { createAuth, type Env } from "./auth";
 import { createDb } from "./db";
-import { user } from "./db/schema";
-import { eq } from "drizzle-orm";
+import { user } from "./db/auth-schema";
+import { gameTitles } from "./db/game-schema";
+import { desc, eq } from "drizzle-orm";
 
 import { adminOnly } from "./middleware/admin";
 import { requirePermission } from "./middleware/require-permission";
@@ -149,6 +150,96 @@ adminApi.delete("/users/:id", requirePermission("users", "delete"), async (c) =>
   if (!canManage(actor.role, target.role ?? "user")) return c.json({ error: "Forbidden" }, 403);
 
   await db.delete(user).where(eq(user.id, targetId));
+  return c.json({ success: true });
+});
+
+// タイトル管理API
+adminApi.get("/titles", requirePermission("dashboard", "read"), async (c) => {
+  const db = createDb(c.env.DB);
+  let allTitles = await db.select().from(gameTitles).orderBy(desc(gameTitles.updatedAt), desc(gameTitles.createdAt)).all();
+
+  // DBにタイトルが一件も無い場合はシンプルなダミーデータを作成しDB保存する
+  if (allTitles.length === 0) {
+    // GET /titles のダミー作成
+    const now = new Date();
+    const dummyTitle = {
+      id: "title-001",
+      name: "Epic Fantasy Online",
+      environment: "Development",
+      activePlayersToday: 1428,
+      totalRegisteredPlayers: 25600,
+      serverStatus: "Healthy",
+      dbUsage: "42.8 MB / 10 GB",
+      activeEndpoints: 14,
+      masterVersion: "v2.4.0-stable",
+      updatedAt: now,
+      createdAt: now,
+    };
+    await db.insert(gameTitles).values(dummyTitle).run();
+    allTitles = [dummyTitle];
+  }
+
+  return c.json({ titles: allTitles });
+});
+
+adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
+  const body = await c.req.json<{ name?: string }>().catch(() => ({}) as { name?: string });
+  const name = body.name?.trim();
+  if (!name) return c.json({ error: "Title name is required" }, 400);
+
+  const db = createDb(c.env.DB);
+  const countRes = await db.select({ count: gameTitles.id }).from(gameTitles).all();
+  const newId = `title-${String(countRes.length + 1).padStart(3, "0")}`;
+  const now = new Date();
+
+  const newTitleObj = {
+    id: newId,
+    name,
+    environment: "Development", // 新規タイトル作成時は自動で development (Development) で作成される
+    activePlayersToday: 0,
+    totalRegisteredPlayers: 0,
+    serverStatus: "Healthy",
+    dbUsage: "0.5 MB / 10 GB",
+    activeEndpoints: 2,
+    masterVersion: "v1.0.0",
+    updatedAt: now,
+    createdAt: now,
+  };
+
+  await db.insert(gameTitles).values(newTitleObj).run();
+  return c.json({ success: true, title: newTitleObj });
+});
+
+adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) => {
+  const titleId = c.req.param("id");
+  const body = await c.req.json<{ name?: string; environment?: string }>().catch(() => ({}) as { name?: string; environment?: string });
+  
+  const db = createDb(c.env.DB);
+  const existing = await db.select().from(gameTitles).where(eq(gameTitles.id, titleId)).get();
+  if (!existing) return c.json({ error: "Title not found" }, 404);
+
+  const updateData: { name?: string; environment?: string; updatedAt: Date } = {
+    updatedAt: new Date(),
+  };
+  if (body.name !== undefined) updateData.name = body.name.trim();
+  if (body.environment !== undefined) updateData.environment = body.environment;
+
+  await db.update(gameTitles).set(updateData).where(eq(gameTitles.id, titleId)).run();
+  const updated = await db.select().from(gameTitles).where(eq(gameTitles.id, titleId)).get();
+
+  return c.json({ success: true, title: updated });
+});
+
+adminApi.delete("/titles/:id", requirePermission("contents", "delete"), async (c) => {
+  const titleId = c.req.param("id");
+  const db = createDb(c.env.DB);
+  
+  const allTitles = await db.select().from(gameTitles).all();
+  if (allTitles.length <= 1) {
+    return c.json({ error: "Cannot delete the last remaining title." }, 400);
+  }
+
+  await db.delete(gameTitles).where(eq(gameTitles.id, titleId)).run();
   return c.json({ success: true });
 });
 

@@ -86,7 +86,7 @@ export const root = ac.newRole({
 
 export const seniorStaff = ac.newRole({
   dashboard: ["read"],
-  contents: ["read", "update"],
+  contents: ["read", "create", "update"], 
   users: ["read", "update"],
   staff: ["read", "update"],
   system: ["read"],

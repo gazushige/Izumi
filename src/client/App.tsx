@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { authClient } from "./lib/auth-client";
 
-type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "skilltree" | "settings" | "global-settings" | "accounts";
+type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "group" | "settings" | "global-settings" | "accounts";
 type Language = "en" | "ja";
 
 interface GameTitle {
@@ -59,7 +59,7 @@ const t = {
     menu_economy: "Economy & Currency",
     menu_events: "Events & Missions",
     menu_skills: "Skill Registration",
-    menu_skilltree: "Skill Tree (DAG)",
+    menu_group: "Group Management",
     menu_settings: "Title Settings",
     menu_accounts: "Account Management",
     menu_globalSettings: "Global Settings",
@@ -152,7 +152,7 @@ const t = {
     menu_economy: "通貨・エコノミー",
     menu_events: "イベント・ミッション",
     menu_skills: "スキル登録",
-    menu_skilltree: "スキルツリー (DAG)",
+    menu_group: "グループ管理",
     menu_settings: "タイトル設定",
     menu_accounts: "アカウント管理",
     menu_globalSettings: "グローバル設定",
@@ -218,49 +218,51 @@ export default function App() {
 
   const [loginTime] = useState(() => new Date().toLocaleTimeString());
 
-  const [titles, setTitles] = useState<GameTitle[]>([
-    {
-      id: "title-001",
-      name: "Epic Fantasy Online",
-      environment: "Production",
-      activePlayersToday: 1428,
-      totalRegisteredPlayers: 25600,
-      serverStatus: "Healthy",
-      dbUsage: "42.8 MB / 10 GB",
-      activeEndpoints: 14,
-      masterVersion: "v2.4.0-stable",
-    },
-    {
-      id: "title-002",
-      name: "Cyberpunk Idle RPG",
-      environment: "Production",
-      activePlayersToday: 850,
-      totalRegisteredPlayers: 12400,
-      serverStatus: "Healthy",
-      dbUsage: "18.2 MB / 10 GB",
-      activeEndpoints: 8,
-      masterVersion: "v1.1.2-beta",
-    },
-    {
-      id: "title-003",
-      name: "Pixel Dungeon Simulator",
-      environment: "Staging",
-      activePlayersToday: 42,
-      totalRegisteredPlayers: 350,
-      serverStatus: "Maintenance",
-      dbUsage: "4.1 MB / 10 GB",
-      activeEndpoints: 5,
-      masterVersion: "v0.9.0-rc1",
-    },
-  ]);
-
-  const [selectedTitleId, setSelectedTitleId] = useState<string>("title-001");
+  const [titles, setTitles] = useState<GameTitle[]>([]);
+  const [selectedTitleId, setSelectedTitleId] = useState<string>("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTitleName, setNewTitleName] = useState("");
-  const [newTitleEnv, setNewTitleEnv] = useState("Production");
+
+  // DBからタイトル一覧を取得し、最後に編集したタイトル（最初のエントリ）をデフォルト選択する
+  useEffect(() => {
+    if (!session) {
+      setTitles([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/titles", { credentials: "include" });
+        if (!res.ok) {
+          console.error("Failed to fetch titles:", res.status, await res.text());
+          return;
+        }
+        const data = (await res.json()) as { titles?: GameTitle[] };
+        if (!cancelled && data.titles && data.titles.length > 0) {
+          setTitles(data.titles);
+          // ページを開いた時には最後に編集したタイトル（一番上）が選択されて表示される
+          setSelectedTitleId(data.titles[0].id);
+          setEditTitleName(data.titles[0].name);
+          setEditTitleEnv(data.titles[0].environment);
+        }
+      } catch (err) {
+        console.error("Failed to fetch titles:", err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [session?.user.id]);
 
   // タイトル設定画面用の編集ステート
-  const currentTitle = titles.find((t) => t.id === selectedTitleId) || titles[0];
+  const currentTitle = titles.find((t) => t.id === selectedTitleId) || titles[0] || {
+    id: "default",
+    name: "Loading...",
+    environment: "Development",
+    activePlayersToday: 0,
+    totalRegisteredPlayers: 0,
+    serverStatus: "Normal",
+    masterVersion: "1.0.0",
+    dbUsage: "0 MB",
+  };
   const [editTitleName, setEditTitleName] = useState(currentTitle.name);
   const [editTitleEnv, setEditTitleEnv] = useState(currentTitle.environment);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
@@ -306,14 +308,6 @@ export default function App() {
   // - 一般スタッフ (staff): 閲覧のみ (R/O)
   // - シニアスタッフ (senior_staff): root と senior_staff に対しては R/O、staff と user に対しては R/W (変更可)
   // - Root (root): すべてのアカウントに対して R/W (変更可)
-  const getAccountPermission = (targetRole: "root" | "senior_staff" | "staff" | "user") => {
-    if (currentUserRole === "root") return "R/W";
-    if (currentUserRole === "senior_staff") {
-      if (targetRole === "root" || targetRole === "senior_staff") return "R/O";
-      return "R/W";
-    }
-    return "R/O";
-  };
 
   type AccountRole = "root" | "senior_staff" | "staff" | "user";
 
@@ -360,27 +354,35 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
     });
   };
 
-  const handleCreateTitle = (e: React.FormEvent) => {
+  const handleCreateTitle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitleName.trim()) return;
 
-    const newId = `title-${String(titles.length + 1).padStart(3, "0")}`;
-    const newTitleObj: GameTitle = {
-      id: newId,
-      name: newTitleName.trim(),
-      environment: newTitleEnv,
-      activePlayersToday: 0,
-      totalRegisteredPlayers: 0,
-      serverStatus: "Healthy",
-      dbUsage: "0.5 MB / 10 GB",
-      activeEndpoints: 2,
-      masterVersion: "v1.0.0",
-    };
-
-    setTitles([...titles, newTitleObj]);
-    setSelectedTitleId(newId);
-    setNewTitleName("");
-    setShowAddModal(false);
+    try {
+      const res = await fetch("/api/admin/titles", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newTitleName.trim() }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { title?: GameTitle };
+        if (data.title) {
+          setTitles([data.title, ...titles]);
+          setSelectedTitleId(data.title.id);
+          setEditTitleName(data.title.name);
+          setEditTitleEnv(data.title.environment);
+        }
+        setNewTitleName("");
+        setShowAddModal(false);
+      } else {
+        console.error("Failed to create title:", res.status, await res.text());
+        alert("Failed to create title");
+      }
+    } catch (err) {
+      console.error("Error creating title:", err);
+      alert("Failed to create title");
+    }
   };
 
   if (isPending) {
@@ -403,7 +405,7 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
     { key: "economy", labelKey: "menu_economy", icon: "🪙" },
     { key: "events", labelKey: "menu_events", icon: "🎯" },
     { key: "skills", labelKey: "menu_skills", icon: "⚡" },
-    { key: "skilltree", labelKey: "menu_skilltree", icon: "🌲" },
+    { key: "group", labelKey: "menu_group", icon: "👥" },
     { key: "accounts", labelKey: "menu_accounts", icon: "🔐" },
     { key: "settings", labelKey: "menu_settings", icon: "⚙️" },
     { key: "global-settings", labelKey: "menu_globalSettings", icon: "🌐" },
@@ -421,7 +423,7 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
           {sidebarOpen && (
             <div>
               <span className="font-bold text-white text-base tracking-wider block">
-                INDIE SERVER
+                IZUMI SERVER
               </span>
               <span className="text-xs text-blue-400 font-medium">{dict.hub}</span>
             </div>
@@ -785,15 +787,28 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
 
                   <div className="pt-4">
                     <button
-                      onClick={() => {
-                        setTitles(
-                          titles.map((tItem) =>
-                            tItem.id === selectedTitleId
-                              ? { ...tItem, name: editTitleName, environment: editTitleEnv }
-                              : tItem
-                          )
-                        );
-                        alert("Title settings updated successfully!");
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(`/api/admin/titles/${selectedTitleId}`, {
+                            method: "PUT",
+                            credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ name: editTitleName, environment: editTitleEnv }),
+                          });
+                          if (res.ok) {
+                            const data = (await res.json()) as { title?: GameTitle };
+                            if (data.title) {
+                              setTitles(titles.map((tItem) => (tItem.id === selectedTitleId ? data.title! : tItem)));
+                            }
+                            alert("Title settings updated successfully!");
+                          } else {
+                            console.error("Failed to update title:", res.status, await res.text());
+                            alert("Failed to update title");
+                          }
+                        } catch (err) {
+                          console.error("Error updating title:", err);
+                          alert("Failed to update title");
+                        }
                       }}
                       className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow"
                     >
@@ -891,18 +906,6 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">{dict.envLabel}</label>
-                <select
-                  value={newTitleEnv}
-                  onChange={(e) => setNewTitleEnv(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                >
-                  <option value="Production">Production</option>
-                  <option value="Staging">Staging</option>
-                  <option value="Development">Development</option>
-                </select>
-              </div>
               <div className="flex justify-end space-x-3 pt-2">
                 <button
                   type="button"
@@ -950,17 +953,33 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
               <button
                 type="button"
                 disabled={deleteInputName !== currentTitle.name}
-                onClick={() => {
+                onClick={async () => {
                   if (deleteInputName === currentTitle.name) {
-                    const remaining = titles.filter((t) => t.id !== currentTitle.id);
-                    if (remaining.length === 0) {
-                      alert("Cannot delete the last remaining title.");
-                      return;
+                    try {
+                      const res = await fetch(`/api/admin/titles/${currentTitle.id}`, {
+                        method: "DELETE",
+                        credentials: "include",
+                      });
+                      if (res.ok) {
+                        const remaining = titles.filter((t) => t.id !== currentTitle.id);
+                        if (remaining.length === 0) {
+                          alert("Cannot delete the last remaining title.");
+                          setShowDeleteConfirmModal(false);
+                          return;
+                        }
+                        setTitles(remaining);
+                        handleSelectTitleChange(remaining[0].id);
+                        setCurrentMenu("dashboard");
+                        setShowDeleteConfirmModal(false);
+                      } else {
+                        const errText = await res.text();
+                        console.error("Failed to delete title:", res.status, errText);
+                        alert("Failed to delete title");
+                      }
+                    } catch (err) {
+                      console.error("Error deleting title:", err);
+                      alert("Failed to delete title");
                     }
-                    setTitles(remaining);
-                    handleSelectTitleChange(remaining[0].id);
-                    setCurrentMenu("dashboard");
-                    setShowDeleteConfirmModal(false);
                   }
                 }}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed shadow"

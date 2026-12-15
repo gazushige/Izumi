@@ -150,6 +150,30 @@ export const titleData = sqliteTable(
 );
 
 /**
+ * 6.5. ゲームタイトル管理テーブル (Game Titles) - マルチタイトル管理用
+ */
+export const gameTitles = sqliteTable(
+  "game_titles",
+  {
+    id: text("id").primaryKey(), // タイトルID (例: title-001)
+    name: text("name").notNull(), // タイトル名
+    environment: text("environment").default("Development").notNull(), // Development, Staging, Production
+    activePlayersToday: integer("active_players_today").default(0).notNull(),
+    totalRegisteredPlayers: integer("total_registered_players").default(0).notNull(),
+    serverStatus: text("server_status").default("Healthy").notNull(),
+    dbUsage: text("db_usage").default("0.5 MB / 10 GB").notNull(),
+    activeEndpoints: integer("active_endpoints").default(2).notNull(),
+    masterVersion: text("master_version").default("v1.0.0").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .$onUpdate(() => new Date())
+      .notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+      .notNull(),
+  }
+);
+
+/**
  * 7. マスターデータテーブル (Master Data) - アイテム、ステージ、ショップ等の定義情報
  */
 export const masterData = sqliteTable(
