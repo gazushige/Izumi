@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
-import { admin } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
+import { admin, bearer } from "better-auth/plugins";
 
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 
@@ -25,6 +25,10 @@ export interface Env {
 
   APPLE_CLIENT_ID: string;
   APPLE_CLIENT_SECRET: string;
+
+  ROOT_USER_NAME?: string;
+  ROOT_EMAIL?: string;
+  ROOT_PASSWORD?: string;
 }
 
 export function createAuth(env: Env) {
@@ -42,29 +46,28 @@ export function createAuth(env: Env) {
       enabled: true,
       requireEmailVerification: false,
     },
-    socialProviders: {
-      google: {
-        clientId: env.GOOGLE_CLIENT_ID,
-        clientSecret: env.GOOGLE_CLIENT_SECRET,
-      },
+
+    // 一時的な無効化　実装したら有効化
+    // socialProviders: {
+    //   google: {
+    //     clientId: env.GOOGLE_CLIENT_ID,
+    //     clientSecret: env.GOOGLE_CLIENT_SECRET,
+    //   },
       
-      apple: {
-        clientId: env.APPLE_CLIENT_ID,
-        clientSecret: env.APPLE_CLIENT_SECRET,
-      },
-    },
+    //   apple: {
+    //     clientId: env.APPLE_CLIENT_ID,
+    //     clientSecret: env.APPLE_CLIENT_SECRET,
+    //   },
+    // },
     plugins: [
-      admin({
-        ac,
-        roles: {
-          root,
-          senior_staff: seniorStaff,
-          staff,
-          user,
-        },
-        defaultRole: "user",
-      }),
-      passkey(),
-    ],
+  admin({
+    ac,
+    roles: { root, senior_staff: seniorStaff, staff, user },
+    defaultRole: "user",
+    adminRoles: ["root"], // 既定は ["admin"]。このプロジェクトに "admin" ロールはない
+  }),
+  bearer(),
+  passkey(),
+],
   });
 }

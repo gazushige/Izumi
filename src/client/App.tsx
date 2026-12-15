@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "./lib/auth-client";
 
-type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "skilltree" | "settings" | "global-settings" | "staff-roles" | "accounts";
+type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "skilltree" | "settings" | "global-settings" | "accounts";
 type Language = "en" | "ja";
 
 interface GameTitle {
@@ -62,7 +62,7 @@ const t = {
     menu_skilltree: "Skill Tree (DAG)",
     menu_settings: "Title Settings",
     menu_accounts: "Account Management",
-    menu_staffRoles: "Staff & Role Management",
+    menu_globalSettings: "Global Settings",
     // Settings view
     settingsTitle: "Platform & Title Settings",
     languageLabel: "Display Language / 表示言語",
@@ -100,6 +100,16 @@ const t = {
     deleteConfirmModalTitle: "Confirm Title Deletion",
     deleteConfirmPrompt: "To confirm, please type the title name exactly:",
     deleteAction: "I understand, permanently delete this title",
+    filterAll: "All Roles",
+    filterRoot: "Root Admin",
+    filterSenior: "Senior Staff",
+    filterStaff: "General Staff",
+    filterUser: "General User / Player",
+    titleSettingsTitle: "Title & Game Settings",
+    permFull: "Full access (R/W)",
+    permSenior: "R/W: Staff & User / R/O: Root & Senior",
+    permNone: "No admin access",
+    noEditPermission: "No edit permission",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -145,7 +155,7 @@ const t = {
     menu_skilltree: "スキルツリー (DAG)",
     menu_settings: "タイトル設定",
     menu_accounts: "アカウント管理",
-    menu_staffRoles: "スタッフ・ロール管理",
+    menu_globalSettings: "グローバル設定",
     // Settings view
     settingsTitle: "プラットフォーム全体設定",
     languageLabel: "表示言語 / Display Language",
@@ -183,6 +193,16 @@ const t = {
     deleteConfirmModalTitle: "タイトル削除の確認",
     deleteConfirmPrompt: "確認のため、削除するタイトル名を正確に入力してください:",
     deleteAction: "理解しました。このタイトルを完全に削除します",
+    filterAll: "すべてのロール",
+    filterRoot: "Root ユーザー",
+    filterSenior: "シニアスタッフ",
+    filterStaff: "一般スタッフ",
+    filterUser: "一般ユーザー / プレイヤー",
+    titleSettingsTitle: "タイトル設定",
+    permFull: "全権限 (R/W)",
+    permSenior: "Staff・User: R/W / Root・Senior: R/O",
+    permNone: "管理画面アクセスなし",
+    noEditPermission: "編集権限なし",
   },
 };
 
@@ -246,13 +266,34 @@ export default function App() {
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [deleteInputName, setDeleteInputName] = useState("");
 
-  // サンプルアカウント一覧とロール変更ステート
-  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; email: string; role: "root" | "senior_staff" | "staff" | "user" }>>([
-    { id: "u-root", name: "Root Admin", email: "root@example.com", role: "root" },
-    { id: "u-senior", name: "Alice Senior", email: "alice@example.com", role: "senior_staff" },
-    { id: "u-staff", name: "Bob Staff", email: "bob@example.com", role: "staff" },
-    { id: "u-player", name: "Gamer Hero", email: "player@example.com", role: "user" },
-  ]);
+  // アカウント一覧とロール変更ステート（DB連携）
+  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; role: "root" | "senior_staff" | "staff" | "user" }>>([]);
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [accountSearchQuery, setAccountSearchQuery] = useState<string>("");
+
+  useEffect(() => {
+  if (!session) {
+    setAccounts([]);
+    return;
+  }
+  let cancelled = false;
+  (async () => {
+    try {
+      const res = await fetch("/api/admin/users", { credentials: "include" });
+      if (!res.ok) {
+        console.error("Failed to fetch users:", res.status, await res.text());
+        return;
+      }
+      const data = (await res.json()) as { users?: Array<{ id: string; name: string; role: string | null }> };
+      if (!cancelled && data.users) {
+        setAccounts(data.users.map((u) => ({ id: u.id, name: u.name, role: (u.role as any) || "user" })));
+      }
+    } catch (err) {
+      console.error("Failed to fetch users:", err);
+    }
+  })();
+  return () => { cancelled = true; };
+}, [session?.user.id]);
 
   if (!session) {
     return <AuthScreen />;
@@ -273,6 +314,30 @@ export default function App() {
     }
     return "R/O";
   };
+
+  type AccountRole = "root" | "senior_staff" | "staff" | "user";
+
+// 対象アカウント自身が持つ権限
+const getRolePermission = (role: AccountRole) => {
+  switch (role) {
+    case "root":
+      return "full";
+    case "senior_staff":
+      return "senior";
+    case "staff":
+      return "readOnly";
+    default:
+      return "none";
+  }
+};
+
+// ログイン中ユーザーが、対象アカウントのロールを変更できるか
+const canEditAccount = (acc: { id: string; role: AccountRole }) => {
+  if (acc.id === session.user.id) return false; // サーバー側でも自己変更は拒否
+  if (currentUserRole === "root") return acc.role !== "root";
+  if (currentUserRole === "senior_staff") return acc.role === "staff" || acc.role === "user";
+  return false;
+};
 
   // 選択タイトルが変わったら編集用ステートも同期
   const handleSelectTitleChange = (newId: string) => {
@@ -340,7 +405,6 @@ export default function App() {
     { key: "skills", labelKey: "menu_skills", icon: "⚡" },
     { key: "skilltree", labelKey: "menu_skilltree", icon: "🌲" },
     { key: "accounts", labelKey: "menu_accounts", icon: "🔐" },
-    { key: "staff-roles", labelKey: "menu_staffRoles", icon: "🛡️" },
     { key: "settings", labelKey: "menu_settings", icon: "⚙️" },
     { key: "global-settings", labelKey: "menu_globalSettings", icon: "🌐" },
   ];
@@ -533,14 +597,44 @@ export default function App() {
             /* アカウント管理画面 (Account Management) */
             <div className="space-y-6 max-w-5xl">
               <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                   <div>
                     <h2 className="text-2xl font-bold text-slate-800">{dict.accountsTitle}</h2>
                     <p className="text-xs text-slate-500 mt-1">{dict.accountsSubtitle}</p>
                   </div>
-                  <div className="px-3 py-1.5 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-blue-200">
-                    Your Role: <span className="uppercase">{currentUserRole}</span>
+                  <div className="flex items-center space-x-3">
+                    <div className="flex items-center space-x-2">
+                      <input
+                        type="text"
+                        placeholder="Search by name..."
+                        value={accountSearchQuery}
+                        onChange={(e) => setAccountSearchQuery(e.target.value)}
+                        className="bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 w-48"
+                      />
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <select
+                        value={roleFilter}
+                        onChange={(e) => setRoleFilter(e.target.value)}
+                        className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="all">{dict.filterAll}</option>
+                        <option value="root">{dict.filterRoot}</option>
+                        <option value="senior_staff">{dict.filterSenior}</option>
+                        <option value="staff">{dict.filterStaff}</option>
+                        <option value="user">{dict.filterUser}</option>
+                      </select>
+                    </div>
                   </div>
+                </div>
+
+                <div className="flex justify-between items-center text-xs text-slate-500 font-semibold pt-2">
+                  <span>
+                    Showing {accounts.filter(a => 
+                      (roleFilter === "all" || a.role === roleFilter) &&
+                      a.name.toLowerCase().includes(accountSearchQuery.toLowerCase())
+                    ).length} of {accounts.length} accounts
+                  </span>
                 </div>
 
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -548,124 +642,115 @@ export default function App() {
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
                         <th className="p-4">{dict.colName}</th>
-                        <th className="p-4">{dict.colEmail}</th>
                         <th className="p-4">{dict.colRole}</th>
                         <th className="p-4">{dict.colActions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 text-sm">
-                      {accounts.map((acc) => {
-                        const perm = getAccountPermission(acc.role);
-                        return (
-                          <tr key={acc.id} className="hover:bg-slate-50/80 transition">
-                            <td className="p-4 font-semibold text-slate-800">{acc.name}</td>
-                            <td className="p-4 text-slate-600 font-mono text-xs">{acc.email}</td>
-                            <td className="p-4">
-                              <span
-                                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                                  acc.role === "root"
-                                    ? "bg-purple-100 text-purple-800"
-                                    : acc.role === "senior_staff"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : acc.role === "staff"
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-slate-100 text-slate-700"
-                                }`}
-                              >
-                                {acc.role === "root"
-                                  ? dict.roleRootLabel
-                                  : acc.role === "senior_staff"
-                                  ? dict.roleSeniorLabel
-                                  : acc.role === "staff"
-                                  ? dict.roleStaffLabel
-                                  : dict.roleUserLabel}
-                              </span>
-                            </td>
-                            <td className="p-4">
-                              <div className="flex items-center space-x-3">
+                      {accounts
+                        .filter((acc) => 
+                          (roleFilter === "all" || acc.role === roleFilter) &&
+                          acc.name.toLowerCase().includes(accountSearchQuery.toLowerCase())
+                        )
+                        .map((acc) => {
+                          const perm = getRolePermission(acc.role);
+                          const editable = canEditAccount(acc);
+                          return (
+                            <tr key={acc.id} className="hover:bg-slate-50/80 transition">
+                              <td className="p-4 font-semibold text-slate-800">{acc.name}</td>
+                              <td className="p-4">
                                 <span
-                                  className={`px-2 py-0.5 text-xs font-bold rounded ${
-                                    perm === "R/W"
-                                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                      : "bg-amber-50 text-amber-700 border border-amber-200"
+                                  className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                    acc.role === "root"
+                                      ? "bg-purple-100 text-purple-800"
+                                      : acc.role === "senior_staff"
+                                      ? "bg-blue-100 text-blue-800"
+                                      : acc.role === "staff"
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-slate-100 text-slate-700"
                                   }`}
                                 >
-                                  {perm === "R/W" ? dict.permissionReadWrite : dict.permissionReadOnly}
+                                  {acc.role === "root"
+                                    ? dict.roleRootLabel
+                                    : acc.role === "senior_staff"
+                                    ? dict.roleSeniorLabel
+                                    : acc.role === "staff"
+                                    ? dict.roleStaffLabel
+                                    : dict.roleUserLabel}
                                 </span>
+                              </td>
+                              <td className="p-4">
+  <div className="flex items-center space-x-3">
+    <span
+      className={`px-2 py-0.5 text-xs font-bold rounded border ${
+        perm === "full"
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : perm === "senior"
+          ? "bg-blue-50 text-blue-700 border-blue-200"
+          : perm === "readOnly"
+          ? "bg-amber-50 text-amber-700 border-amber-200"
+          : "bg-slate-50 text-slate-500 border-slate-200"
+      }`}
+    >
+      {perm === "full"
+        ? dict.permFull
+        : perm === "senior"
+        ? dict.permSenior
+        : perm === "readOnly"
+        ? dict.permissionReadOnly
+        : dict.permNone}
+    </span>
 
-                                {perm === "R/W" ? (
-                                  <select
-                                    value={acc.role}
-                                    onChange={(e) => {
-                                      const newRole = e.target.value as any;
-                                      setAccounts(
-                                        accounts.map((item) =>
-                                          item.id === acc.id ? { ...item, role: newRole } : item
-                                        )
-                                      );
-                                      alert(dict.updateRoleSuccess);
-                                    }}
-                                    className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded px-2 py-1 focus:ring-2 focus:ring-blue-500"
-                                  >
-                                    <option value="root">Root</option>
-                                    <option value="senior_staff">Senior Staff</option>
-                                    <option value="staff">General Staff</option>
-                                    <option value="user">General User</option>
-                                  </select>
-                                ) : (
-                                  <span className="text-xs text-slate-400 italic">No edit permission</span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
+    {editable ? (
+      <select
+        value={acc.role}
+        onChange={async (e) => {
+          const newRole = e.target.value as AccountRole;
+          try {
+            const res = await fetch(`/api/admin/users/${acc.id}/role`, {
+              method: "PUT",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ role: newRole }),
+            });
+            if (res.ok) {
+              setAccounts((prev) =>
+                prev.map((item) =>
+                  item.id === acc.id ? { ...item, role: newRole } : item
+                )
+              );
+              alert(dict.updateRoleSuccess);
+            } else {
+              console.error("Role update failed:", res.status, await res.text());
+              alert("Failed to update role in DB");
+            }
+          } catch (err) {
+            console.error("Error updating role:", err);
+            alert("Failed to update role");
+          }
+        }}
+        className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded px-2 py-1 focus:ring-2 focus:ring-blue-500"
+      >
+        {currentUserRole === "root" && (
+          <option value="senior_staff">Senior Staff</option>
+        )}
+        <option value="staff">General Staff</option>
+        <option value="user">General User</option>
+      </select>
+    ) : (
+      <span className="text-xs text-slate-400 italic">{dict.noEditPermission}</span>
+    )}
+  </div>
+</td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
               </div>
             </div>
-          ) : currentMenu === "staff-roles" ? (
-            /* スタッフ・権限階層管理画面 (Staff & Role Management) */
-            <div className="space-y-6 max-w-4xl">
-              <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-2xl font-bold text-slate-800">{dict.staffRolesTitle}</h2>
-                  <span className="px-3 py-1 bg-purple-100 text-purple-800 text-xs font-bold rounded-full">
-                    4-Tier Role System
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">{dict.signupRoleNotice}</p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <p className="font-bold text-slate-800 text-sm">{dict.roleRoot}</p>
-                    <p className="text-xs text-slate-500 mt-1">Full system control, can approve senior & staff, modify roles.</p>
-                  </div>
-                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <p className="font-bold text-slate-800 text-sm">{dict.roleSenior}</p>
-                    <p className="text-xs text-slate-500 mt-1">Can approve general staff, manage players, content, and edit roles.</p>
-                  </div>
-                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <p className="font-bold text-slate-800 text-sm">{dict.roleStaff}</p>
-                    <p className="text-xs text-slate-500 mt-1">General operations, master data updates, inventory support.</p>
-                  </div>
-                  <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <p className="font-bold text-slate-800 text-sm">{dict.roleUser}</p>
-                    <p className="text-xs text-slate-500 mt-1">Game players. Created via Client REST API only. No dashboard access.</p>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-200 pt-6 space-y-4">
-                  <h3 className="text-lg font-bold text-slate-800">{dict.pendingApprovals}</h3>
-                  <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg text-xs text-amber-800 flex items-center justify-between">
-                    <span>No pending staff sign-up approvals at this moment.</span>
-                    <span className="font-bold">Queue: 0</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : currentMenu === "settings" ? (
+                    ) : currentMenu === "settings" ? (
             /* タイトル設定画面 (Title Settings): 名称変更、ステータス変更、削除(安全機構付き) */
             <div className="space-y-6 max-w-2xl">
               <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">

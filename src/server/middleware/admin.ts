@@ -19,7 +19,9 @@ export const adminOnly: MiddlewareHandler<{
     );
   }
 
-  if (session.user.role !== "admin") {
+  // staff, senior_staff, root を管理画面APIアクセス許可対象とする
+  const role = session.user.role;
+  if (!role || role === "user") {
     return c.json(
       { error: "Forbidden" },
       403
