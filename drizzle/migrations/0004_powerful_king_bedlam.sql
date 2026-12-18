@@ -1,0 +1,1 @@
+ALTER TABLE `players` ADD `ip_address` text;

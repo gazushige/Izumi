@@ -10,7 +10,7 @@ interface Props {
   title: GameTitle;
   myRole: AccountRole;
   /** 保存。成功なら null、失敗ならエラーメッセージを返す */
-  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[]) => Promise<string | null>;
+  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number) => Promise<string | null>;
   onDeleteClick: () => void;
 }
 
@@ -23,13 +23,14 @@ const ENVIRONMENTS = [["Development", "開発"], ["Staging", "検証"], ["Produc
 export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }: Props) {
   const [name, setName] = useState(title.name);
   const [env, setEnv] = useState(title.environment);
+  const [dateResetHour, setDateResetHour] = useState<number>(title.dateResetHourUtc ?? 0);
 
   const { keys, canManage, addKey, updateKey, deleteKey } = useApiKeys(title.apiKeys, myRole);
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [editingKey, setEditingKey] = useState<ApiKeyItem | null>(null);
 
   const handleSave = async () => {
-    const error = await onSave(name, env, keys);
+    const error = await onSave(name, env, keys, dateResetHour);
     alert(error ?? "Title settings updated successfully!");
   };
 
@@ -182,6 +183,22 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
             <select value={env} onChange={(e) => setEnv(e.target.value)} className={`${INPUT} bg-white`}>
               {ENVIRONMENTS.map(([value, label]) => (
                 <option key={value} value={value}>{value} ({label})</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className={LABEL}>日付切り替え時刻 (UTC Reset Hour)</label>
+            <p className="text-xs text-slate-500 mb-1.5">ログインボーナスや期間限定イベントの切り替えに使用するUTCの基準時間 (0〜23時)</p>
+            <select
+              value={dateResetHour}
+              onChange={(e) => setDateResetHour(Number(e.target.value))}
+              className={`${INPUT} bg-white`}
+            >
+              {Array.from({ length: 24 }).map((_, h) => (
+                <option key={h} value={h}>
+                  UTC {h}:00 {h === 0 ? "(Default 00:00 UTC)" : ""}
+                </option>
               ))}
             </select>
           </div>

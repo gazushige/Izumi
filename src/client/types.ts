@@ -18,6 +18,7 @@ export interface GameTitle {
   activeEndpoints: number;
   masterVersion: string;
   apiKeys: ApiKeyItem[];
+  dateResetHourUtc: number;
 }
 
 /** アカウントのロール（root が最上位） */

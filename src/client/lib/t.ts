@@ -107,6 +107,8 @@ export const t = {
     permSenior: "R/W: Staff & User / R/O: Root & Senior",
     permNone: "No admin access",
     noEditPermission: "No edit permission",
+    menu_schedule: "Schedule Management",
+    menu_assets: "Assets Management",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -215,5 +217,7 @@ export const t = {
     permSenior: "Staff・User: R/W / Root・Senior: R/O",
     permNone: "管理画面アクセスなし",
     noEditPermission: "編集権限なし",
+    menu_schedule: "スケジュール管理",
+    menu_assets: "アセット管理",
   },
 };

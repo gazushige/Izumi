@@ -156,7 +156,7 @@ adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
 
 adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("id");
-  const body = await c.req.json<{ name?: string; environment?: string; apiKeys?: unknown }>().catch(() => ({}) as { name?: string; environment?: string; apiKeys?: unknown });
+  const body = await c.req.json<{ name?: string; environment?: string; apiKeys?: unknown; dateResetHourUtc?: unknown }>().catch(() => ({}) as { name?: string; environment?: string; apiKeys?: unknown; dateResetHourUtc?: unknown });
   const env = body.environment;
   if (env !== undefined && !(ENVIRONMENTS as readonly string[]).includes(env)) {
     return c.json({ error: "Invalid environment" }, 400);
@@ -167,7 +167,7 @@ adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) =
   if (!existing) return c.json({ error: "Title not found" }, 404);
 
   // 日時は epoch ms の number で扱う（スキーマが mode: "number" のため）
-  const updateData: { name?: string; environment?: string; apiKeys?: string; updatedAt: number } = {
+  const updateData: { name?: string; environment?: string; apiKeys?: string; dateResetHourUtc?: number; updatedAt: number } = {
     updatedAt: Date.now(),
   };
   if (body.name !== undefined) updateData.name = body.name.trim();
@@ -177,6 +177,13 @@ adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) =
       return c.json({ error: "Invalid apiKeys format" }, 400);
     }
     updateData.apiKeys = JSON.stringify(body.apiKeys);
+  }
+  if (body.dateResetHourUtc !== undefined) {
+    const hour = Number(body.dateResetHourUtc);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+      return c.json({ error: "Invalid dateResetHourUtc. Must be between 0 and 23." }, 400);
+    }
+    updateData.dateResetHourUtc = hour;
   }
 
   await db.update(gameTitles).set(updateData).where(eq(gameTitles.id, titleId)).run();

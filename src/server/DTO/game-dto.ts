@@ -126,8 +126,9 @@ export interface PlayerDTO {
   userId: string;
   titleId: string;
   displayName: string;
-  level: number;
-  exp: number;
+
+  ipAddress?: string | null; // 最終ログイン時の IP アドレス
+  lastLoginAt?: EpochMs | null;
   createdAt: EpochMs;
   updatedAt: EpochMs;
 }
@@ -320,6 +321,7 @@ export interface GameTitleDTO {
   name: string;
   environment: Environment;
   masterVersion: string;
+  datePeriod?:EpochMs | null;
   createdAt: EpochMs;
   updatedAt: EpochMs;
 }

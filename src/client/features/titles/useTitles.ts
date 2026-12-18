@@ -70,9 +70,9 @@ export function useTitles(userId: string | undefined) {
     return null;
   };
 
-  /** 選択中のタイトルの名称・環境・APIキー一覧を更新する */
-  const updateTitle = async (name: string, environment: string, apiKeys: ApiKeyItem[]) => {
-    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys });
+  /** 選択中のタイトルの名称・環境・APIキー一覧・日付切り替え時刻を更新する */
+  const updateTitle = async (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number) => {
+    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys, dateResetHourUtc });
     if (!res) return "Failed to update title";
     const data = (await res.json()) as { title?: RawTitle };
     if (data.title) {

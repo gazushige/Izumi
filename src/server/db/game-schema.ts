@@ -48,8 +48,8 @@ export const players = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }), // Better Auth の User ID
     titleId: text("title_id").notNull().default("default_title"), // タイトルID (マルチタイトル対応)
     displayName: text("display_name").notNull(), // ゲーム内表示名
-    level: integer("level").default(1).notNull(), // プレイヤーレベル
-    exp: integer("exp").default(0).notNull(), // 累積経験値
+    ip_address: text("ip_address"), // 最終ログイン時の IP アドレス
+    lastLoginAt: epochMs("last_login_at"), // 最終ログイン日時 (NULL は未ログイン)
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
@@ -348,6 +348,7 @@ export const gameTitles = sqliteTable("game_titles", {
   environment: text("environment").default("Development").notNull(),
   masterVersion: text("master_version").default("v1.0.0").notNull(),
   apiKeys: text("api_keys").default("[]").notNull(), // JSON: ApiKeyItem[] (id, name, secretKey, role, expiry)
+  dateResetHourUtc: integer("date_reset_hour_utc").default(0).notNull(), // 日付切り替え時刻 (UTC 0-23時、デフォルト0)
   createdAt: createdAtCol(),
   updatedAt: updatedAtCol(),
 });
@@ -808,6 +809,15 @@ export const staffApprovalRequests = sqliteTable(
   ]
 );
 
+export const globalSettings = sqliteTable("global_settings", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull(),
+  language: text("language").notNull(),
+  updatedAt: updatedAtCol(),
+}, (table) => [
+  uniqueIndex("global_settings_key_language_idx").on(table.key, table.language),
+]);
+
 // ===========================================================================
 // Relations
 // ===========================================================================
@@ -1061,3 +1071,4 @@ export const staffApprovalRequestsRelations = relations(
     }),
   })
 );
+

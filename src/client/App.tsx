@@ -12,6 +12,7 @@ import { useTitles } from "./features/titles/useTitles";
 import { TitleSettingsView } from "./features/titles/TitleSettingsView";
 import { AddTitleModal, DeleteTitleModal } from "./features/titles/TitleModals";
 import { GlobalSettingsView } from "./features/settings/GlobalSettingsView";
+import { PlayersView } from "./features/players/PlayersView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -48,6 +49,8 @@ export default function App() {
     switch (menu) {
       case "dashboard":
         return <DashboardView dict={dict} title={currentTitle} />;
+      case "players":
+        return <PlayersView dict={dict} titleName={currentTitle.name} />;
       case "accounts":
         return <AccountsView dict={dict} accounts={accounts} myId={session.user.id} myRole={myRole} updateRole={updateRole} />;
       case "settings":
