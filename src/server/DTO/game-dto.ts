@@ -331,6 +331,7 @@ export type ServerStatus = (typeof SERVER_STATUSES)[number];
 export interface GameTitleStatsDTO {
   titleId: string;
   activePlayersToday: number;
+  apiKeys:string[];
   totalRegisteredPlayers: number;
   serverStatus: ServerStatus;
   dbUsage: string;

@@ -1,0 +1,1 @@
+ALTER TABLE `game_titles` ADD `api_keys` text DEFAULT '[]' NOT NULL;

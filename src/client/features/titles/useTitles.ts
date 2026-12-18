@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import type { GameTitle } from "../../types";
 import { normalizeTitle, type RawTitle } from "./normalizeTitle";
+import type { ApiKeyItem } from "./ApiKeyManager";
 
 // 一覧の取得前に表示する仮のタイトル
 const PLACEHOLDER: GameTitle = {
   id: "default", name: "Loading...", environment: "Development",
   activePlayersToday: 0, totalRegisteredPlayers: 0, activeEndpoints: 0,
   serverStatus: "Normal", masterVersion: "1.0.0", dbUsage: "0 MB",
+  apiKeys: [],
 };
 
 // API を呼び出す。失敗時は理由をログに出して null を返す
@@ -68,9 +70,9 @@ export function useTitles(userId: string | undefined) {
     return null;
   };
 
-  /** 選択中のタイトルの名称と環境を更新する */
-  const updateTitle = async (name: string, environment: string) => {
-    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment });
+  /** 選択中のタイトルの名称・環境・APIキー一覧を更新する */
+  const updateTitle = async (name: string, environment: string, apiKeys: ApiKeyItem[]) => {
+    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys });
     if (!res) return "Failed to update title";
     const data = (await res.json()) as { title?: RawTitle };
     if (data.title) {

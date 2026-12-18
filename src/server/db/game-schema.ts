@@ -347,6 +347,7 @@ export const gameTitles = sqliteTable("game_titles", {
   name: text("name").notNull(),
   environment: text("environment").default("Development").notNull(),
   masterVersion: text("master_version").default("v1.0.0").notNull(),
+  apiKeys: text("api_keys").default("[]").notNull(), // JSON: ApiKeyItem[] (id, name, secretKey, role, expiry)
   createdAt: createdAtCol(),
   updatedAt: updatedAtCol(),
 });

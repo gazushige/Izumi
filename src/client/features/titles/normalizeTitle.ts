@@ -2,6 +2,7 @@
 // fetch の結果は型キャストにすぎず、項目が欠けていても TypeScript は検出できないため、
 // 境界（API応答を受け取る箇所）で必ずこの関数を通す。
 import type { GameTitle } from "../../types";
+import type { ApiKeyItem } from "./ApiKeyManager";
 
 // サーバーの GameTitleStatsDTO に対応（measuredAt は画面で使わないため省略）
 interface RawStats {
@@ -18,6 +19,7 @@ export interface RawTitle {
   name?: string;
   environment?: string;
   masterVersion?: string;
+  apiKeys?: unknown;
   stats?: RawStats | null;
 }
 
@@ -33,11 +35,21 @@ export function normalizeTitle(raw: RawTitle): GameTitle {
   }
   const s = raw.stats ?? {};
 
+  let apiKeys: ApiKeyItem[] = [];
+  try {
+    if (typeof raw.apiKeys === "string") {
+      apiKeys = JSON.parse(raw.apiKeys);
+    } else if (Array.isArray(raw.apiKeys)) {
+      apiKeys = raw.apiKeys as ApiKeyItem[];
+    }
+  } catch {}
+
   return {
     id: str(raw.id, ""),
     name: str(raw.name, ""),
     environment: str(raw.environment, "Development"),
     masterVersion: str(raw.masterVersion, "-"),
+    apiKeys,
     // 未計測（stats が null）のときは、正常と誤認させないよう "-" を表示する
     activePlayersToday: num(s.activePlayersToday),
     totalRegisteredPlayers: num(s.totalRegisteredPlayers),

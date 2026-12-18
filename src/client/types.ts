@@ -5,6 +5,8 @@ import type { t } from "./lib/t";
 export type Dict = (typeof t)[keyof typeof t];
 
 /** ゲームタイトル1件分の情報 */
+import type { ApiKeyItem } from "./features/titles/ApiKeyManager";
+
 export interface GameTitle {
   id: string;
   name: string;
@@ -15,6 +17,7 @@ export interface GameTitle {
   dbUsage: string;
   activeEndpoints: number;
   masterVersion: string;
+  apiKeys: ApiKeyItem[];
 }
 
 /** アカウントのロール（root が最上位） */

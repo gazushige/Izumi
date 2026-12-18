@@ -52,7 +52,7 @@ export default function App() {
         return <AccountsView dict={dict} accounts={accounts} myId={session.user.id} myRole={myRole} updateRole={updateRole} />;
       case "settings":
         return (
-          <TitleSettingsView key={currentTitle.id} dict={dict} title={currentTitle}
+          <TitleSettingsView key={currentTitle.id} dict={dict} title={currentTitle} myRole={myRole}
             onSave={titlesApi.updateTitle} onDeleteClick={() => setShowDeleteModal(true)} />
         );
       case "global-settings":

@@ -28,7 +28,7 @@ export function DashboardView({ dict, title }: { dict: Dict; title: GameTitle })
     [dict.titleUniqueId, title.id, "font-mono text-slate-800"],
     [dict.dbAllocation, title.dbUsage, "text-slate-800"],
     [dict.activeEndpoints, `${title.activeEndpoints} Active`, "text-slate-800"],
-    [dict.targetPlatforms, "Unity / Phaser / Godot / Web", "text-blue-600"],
+    [dict.targetPlatforms, "Unity / Unreal Engine / Godot / Web", "text-blue-600"],
   ];
   // クイックアクション（クリック時の処理は未実装）
   const actions = [dict.broadcastNotice, dict.uploadMaster, dict.queryInventory, dict.viewLogs];
