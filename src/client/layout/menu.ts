@@ -1,0 +1,20 @@
+// サイドバーのメニュー定義（キー・翻訳キー・アイコン）
+import type { t } from "../lib/t";
+
+export type MenuKey =
+  | "dashboard" | "players" | "master" | "inventory" | "economy" | "events"
+  | "skills" | "group" | "settings" | "global-settings" | "accounts";
+
+export const MENU_ITEMS: { key: MenuKey; labelKey: keyof (typeof t)["en"]; icon: string }[] = [
+  { key: "dashboard", labelKey: "menu_dashboard", icon: "📊" },
+  { key: "players", labelKey: "menu_players", icon: "👥" },
+  { key: "master", labelKey: "menu_master", icon: "📦" },
+  { key: "inventory", labelKey: "menu_inventory", icon: "🎒" },
+  { key: "economy", labelKey: "menu_economy", icon: "🪙" },
+  { key: "events", labelKey: "menu_events", icon: "🎯" },
+  { key: "skills", labelKey: "menu_skills", icon: "⚡" },
+  { key: "group", labelKey: "menu_group", icon: "👥" },
+  { key: "accounts", labelKey: "menu_accounts", icon: "🔐" },
+  { key: "settings", labelKey: "menu_settings", icon: "⚙️" },
+  { key: "global-settings", labelKey: "menu_globalSettings", icon: "🌐" },
+];

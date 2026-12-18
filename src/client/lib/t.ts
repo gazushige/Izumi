@@ -105,7 +105,7 @@ export const t = {
     liveTelemetry: "リアルタイム計測",
     totalRegistered: "登録プレイヤー総数",
     acrossClients: "全クライアント合算",
-    serverHealth: "サーバー健全性",
+    serverHealth: "サーバー稼働状況",
     cluster: "D1 + ワーカークラスター",
     masterVersion: "マスターデータVer",
     synchronized: "同期済み",

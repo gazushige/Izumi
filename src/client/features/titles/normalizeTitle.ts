@@ -13,7 +13,7 @@ interface RawStats {
 }
 
 // サーバーの GameTitleDTO + stats に対応。stats が null のときは「未計測」
-interface RawTitle {
+export interface RawTitle {
   id?: string;
   name?: string;
   environment?: string;

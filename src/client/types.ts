@@ -26,3 +26,6 @@ export interface Account {
   name: string;
   role: AccountRole;
 }
+
+/** 表示言語 */
+export type Language = "en" | "ja";

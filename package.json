@@ -1,5 +1,5 @@
 {
-  "name": "react-hono",
+  "name": "Izumi-Server",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "cf-typegen": "wrangler types",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply my-app-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply my-app-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply my-izumi-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply my-izumi-db --remote",
     "db:studio": "drizzle-kit studio",
     "deploy": "npm run build && wrangler deploy"
   },
