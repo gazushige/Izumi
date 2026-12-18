@@ -1,0 +1,48 @@
+// サーバー応答（設定 + stats。stats は未計測なら null）を、画面用の GameTitle にそろえる。
+// fetch の結果は型キャストにすぎず、項目が欠けていても TypeScript は検出できないため、
+// 境界（API応答を受け取る箇所）で必ずこの関数を通す。
+import type { GameTitle } from "../../types";
+
+// サーバーの GameTitleStatsDTO に対応（measuredAt は画面で使わないため省略）
+interface RawStats {
+  activePlayersToday?: number;
+  totalRegisteredPlayers?: number;
+  serverStatus?: string;
+  dbUsage?: string;
+  activeEndpoints?: number;
+}
+
+// サーバーの GameTitleDTO + stats に対応。stats が null のときは「未計測」
+interface RawTitle {
+  id?: string;
+  name?: string;
+  environment?: string;
+  masterVersion?: string;
+  stats?: RawStats | null;
+}
+
+// 数値項目: 数値以外は 0 にする
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+// 文字列項目: 文字列以外は既定値にする
+const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
+
+export function normalizeTitle(raw: RawTitle): GameTitle {
+  // stats が undefined（null ではない）なら、API の形式が想定と違うので開発者に知らせる
+  if (raw.stats === undefined) {
+    console.warn(`title "${raw.id}" の応答に stats がありません（API の形式を確認してください）`);
+  }
+  const s = raw.stats ?? {};
+
+  return {
+    id: str(raw.id, ""),
+    name: str(raw.name, ""),
+    environment: str(raw.environment, "Development"),
+    masterVersion: str(raw.masterVersion, "-"),
+    // 未計測（stats が null）のときは、正常と誤認させないよう "-" を表示する
+    activePlayersToday: num(s.activePlayersToday),
+    totalRegisteredPlayers: num(s.totalRegisteredPlayers),
+    activeEndpoints: num(s.activeEndpoints),
+    serverStatus: str(s.serverStatus, "-"),
+    dbUsage: str(s.dbUsage, "-"),
+  };
+}

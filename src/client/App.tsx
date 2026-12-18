@@ -1,3 +1,8 @@
+import { useAccounts } from "./features/accounts/useAccounts";
+import { AccountsView } from "./features/accounts/AccountsView";
+import { DashboardView } from "./features/dashboard/DashboardView";
+import { normalizeTitle } from "./features/titles/normalizeTitle";
+import type { AccountRole, GameTitle } from "./types";
 import { useEffect, useState } from "react";
 import { authClient } from "./lib/auth-client";
 import { t } from "./lib/t";
@@ -5,17 +10,6 @@ import { t } from "./lib/t";
 type MenuKey = "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "skills" | "group" | "settings" | "global-settings" | "accounts";
 type Language = "en" | "ja";
 
-interface GameTitle {
-  id: string;
-  name: string;
-  environment: string;
-  activePlayersToday: number;
-  totalRegisteredPlayers: number;
-  serverStatus: string;
-  dbUsage: string;
-  activeEndpoints: number;
-  masterVersion: string;
-}
 
 export default function App() {
   const { data: session, isPending } = authClient.useSession();
@@ -50,7 +44,7 @@ export default function App() {
         }
         const data = (await res.json()) as { titles?: GameTitle[] };
         if (!cancelled && data.titles && data.titles.length > 0) {
-          setTitles(data.titles);
+          setTitles(data.titles.map(normalizeTitle));
           // ページを開いた時には最後に編集したタイトル（一番上）が選択されて表示される
           setSelectedTitleId(data.titles[0].id);
           setEditTitleName(data.titles[0].name);
@@ -70,6 +64,7 @@ export default function App() {
     environment: "Development",
     activePlayersToday: 0,
     totalRegisteredPlayers: 0,
+    activeEndpoints: 0,
     serverStatus: "Normal",
     masterVersion: "1.0.0",
     dbUsage: "0 MB",
@@ -79,70 +74,18 @@ export default function App() {
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [deleteInputName, setDeleteInputName] = useState("");
 
-  // アカウント一覧とロール変更ステート（DB連携）
-  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; role: "root" | "senior_staff" | "staff" | "user" }>>([]);
-  const [roleFilter, setRoleFilter] = useState<string>("all");
-  const [accountSearchQuery, setAccountSearchQuery] = useState<string>("");
+  // アカウント一覧（画面を切り替えても再取得しないよう App で保持）
+const { accounts, updateRole } = useAccounts(session?.user.id);
 
-  useEffect(() => {
-  if (!session) {
-    setAccounts([]);
-    return;
-  }
-  let cancelled = false;
-  (async () => {
-    try {
-      const res = await fetch("/api/admin/users", { credentials: "include" });
-      if (!res.ok) {
-        console.error("Failed to fetch users:", res.status, await res.text());
-        return;
-      }
-      const data = (await res.json()) as { users?: Array<{ id: string; name: string; role: string | null }> };
-      if (!cancelled && data.users) {
-        setAccounts(data.users.map((u) => ({ id: u.id, name: u.name, role: (u.role as any) || "user" })));
-      }
-    } catch (err) {
-      console.error("Failed to fetch users:", err);
-    }
-  })();
-  return () => { cancelled = true; };
-}, [session?.user.id]);
-
-  if (!session) {
+if (!session) {
     return <AuthScreen />;
   }
 
   // 現在のログインユーザーのロール（簡易的に session.user.role またはデフォルト "senior_staff" / "root"）
-  const currentUserRole = (session.user as any).role || "senior_staff";
+  const currentUserRole: AccountRole = (session.user as any).role || "senior_staff";
 
-  // 権限判定ロジック
-  // - 一般スタッフ (staff): 閲覧のみ (R/O)
-  // - シニアスタッフ (senior_staff): root と senior_staff に対しては R/O、staff と user に対しては R/W (変更可)
-  // - Root (root): すべてのアカウントに対して R/W (変更可)
+  // 権限判定ロジックは features/accounts/permissions.ts を参照
 
-  type AccountRole = "root" | "senior_staff" | "staff" | "user";
-
-// 対象アカウント自身が持つ権限
-const getRolePermission = (role: AccountRole) => {
-  switch (role) {
-    case "root":
-      return "full";
-    case "senior_staff":
-      return "senior";
-    case "staff":
-      return "readOnly";
-    default:
-      return "none";
-  }
-};
-
-// ログイン中ユーザーが、対象アカウントのロールを変更できるか
-const canEditAccount = (acc: { id: string; role: AccountRole }) => {
-  if (acc.id === session.user.id) return false; // サーバー側でも自己変更は拒否
-  if (currentUserRole === "root") return acc.role !== "root";
-  if (currentUserRole === "senior_staff") return acc.role === "staff" || acc.role === "user";
-  return false;
-};
 
   // 選択タイトルが変わったら編集用ステートも同期
   const handleSelectTitleChange = (newId: string) => {
@@ -179,7 +122,7 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
       if (res.ok) {
         const data = (await res.json()) as { title?: GameTitle };
         if (data.title) {
-          setTitles([data.title, ...titles]);
+          setTitles([normalizeTitle(data.title), ...titles]);
           setSelectedTitleId(data.title.id);
           setEditTitleName(data.title.name);
           setEditTitleEnv(data.title.environment);
@@ -328,242 +271,18 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
 
         {/* Dynamic Content View */}
         <main className="flex-1 overflow-y-auto p-6">
+          {/* 選択中のメニューに応じて画面を切り替える */}
           {currentMenu === "dashboard" ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">{dict.activePlayers}</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2">
-                    {currentTitle.activePlayersToday.toLocaleString()}
-                  </p>
-                  <span className="text-xs text-emerald-600 font-medium mt-1 inline-block">{dict.liveTelemetry}</span>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">{dict.totalRegistered}</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2">
-                    {currentTitle.totalRegisteredPlayers.toLocaleString()}
-                  </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.acrossClients}</span>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">{dict.serverHealth}</p>
-                  <p className="text-3xl font-bold text-emerald-600 mt-2 flex items-center">
-                    <span className="w-3 h-3 bg-emerald-500 rounded-full inline-block mr-2 animate-pulse"></span>
-                    {currentTitle.serverStatus}
-                  </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.cluster}</span>
-                </div>
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <p className="text-sm font-medium text-slate-500">{dict.masterVersion}</p>
-                  <p className="text-xl font-bold text-blue-600 mt-3">
-                    {currentTitle.masterVersion}
-                  </p>
-                  <span className="text-xs text-slate-500 font-medium mt-1 inline-block">{dict.synchronized}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200 lg:col-span-2">
-                  <h3 className="text-lg font-bold text-slate-800 mb-4">
-                    {dict.titleDetails}: <span className="text-blue-600">{currentTitle.name}</span>
-                  </h3>
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">{dict.titleUniqueId}</span>
-                      <span className="text-sm font-mono font-semibold text-slate-800">{currentTitle.id}</span>
-                    </div>
-                    <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">{dict.dbAllocation}</span>
-                      <span className="text-sm font-semibold text-slate-800">{currentTitle.dbUsage}</span>
-                    </div>
-                    <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">{dict.activeEndpoints}</span>
-                      <span className="text-sm font-semibold text-slate-800">{currentTitle.activeEndpoints} Active</span>
-                    </div>
-                    <div className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                      <span className="text-sm text-slate-600">{dict.targetPlatforms}</span>
-                      <span className="text-sm font-semibold text-blue-600">Unity / Phaser / Godot / Web</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white p-6 rounded-xl shadow-xs border border-slate-200">
-                  <h3 className="text-lg font-bold text-slate-800 mb-4">{dict.quickActions}</h3>
-                  <div className="space-y-3">
-                    <button className="w-full text-left px-4 py-3 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded-lg text-sm transition">
-                      {dict.broadcastNotice}
-                    </button>
-                    <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      {dict.uploadMaster}
-                    </button>
-                    <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      {dict.queryInventory}
-                    </button>
-                    <button className="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium rounded-lg text-sm transition">
-                      {dict.viewLogs}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <DashboardView dict={dict} title={currentTitle} />
           ) : currentMenu === "accounts" ? (
-            /* アカウント管理画面 (Account Management) */
-            <div className="space-y-6 max-w-5xl">
-              <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div>
-                    <h2 className="text-2xl font-bold text-slate-800">{dict.accountsTitle}</h2>
-                    <p className="text-xs text-slate-500 mt-1">{dict.accountsSubtitle}</p>
-                  </div>
-                  <div className="flex items-center space-x-3">
-                    <div className="flex items-center space-x-2">
-                      <input
-                        type="text"
-                        placeholder="Search by name..."
-                        value={accountSearchQuery}
-                        onChange={(e) => setAccountSearchQuery(e.target.value)}
-                        className="bg-white border border-slate-300 text-slate-800 text-xs font-medium rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 w-48"
-                      />
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <select
-                        value={roleFilter}
-                        onChange={(e) => setRoleFilter(e.target.value)}
-                        className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-                      >
-                        <option value="all">{dict.filterAll}</option>
-                        <option value="root">{dict.filterRoot}</option>
-                        <option value="senior_staff">{dict.filterSenior}</option>
-                        <option value="staff">{dict.filterStaff}</option>
-                        <option value="user">{dict.filterUser}</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex justify-between items-center text-xs text-slate-500 font-semibold pt-2">
-                  <span>
-                    Showing {accounts.filter(a => 
-                      (roleFilter === "all" || a.role === roleFilter) &&
-                      a.name.toLowerCase().includes(accountSearchQuery.toLowerCase())
-                    ).length} of {accounts.length} accounts
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
-                        <th className="p-4">{dict.colName}</th>
-                        <th className="p-4">{dict.colRole}</th>
-                        <th className="p-4">{dict.colActions}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-sm">
-                      {accounts
-                        .filter((acc) => 
-                          (roleFilter === "all" || acc.role === roleFilter) &&
-                          acc.name.toLowerCase().includes(accountSearchQuery.toLowerCase())
-                        )
-                        .map((acc) => {
-                          const perm = getRolePermission(acc.role);
-                          const editable = canEditAccount(acc);
-                          return (
-                            <tr key={acc.id} className="hover:bg-slate-50/80 transition">
-                              <td className="p-4 font-semibold text-slate-800">{acc.name}</td>
-                              <td className="p-4">
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                                    acc.role === "root"
-                                      ? "bg-purple-100 text-purple-800"
-                                      : acc.role === "senior_staff"
-                                      ? "bg-blue-100 text-blue-800"
-                                      : acc.role === "staff"
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-slate-100 text-slate-700"
-                                  }`}
-                                >
-                                  {acc.role === "root"
-                                    ? dict.roleRootLabel
-                                    : acc.role === "senior_staff"
-                                    ? dict.roleSeniorLabel
-                                    : acc.role === "staff"
-                                    ? dict.roleStaffLabel
-                                    : dict.roleUserLabel}
-                                </span>
-                              </td>
-                              <td className="p-4">
-  <div className="flex items-center space-x-3">
-    <span
-      className={`px-2 py-0.5 text-xs font-bold rounded border ${
-        perm === "full"
-          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-          : perm === "senior"
-          ? "bg-blue-50 text-blue-700 border-blue-200"
-          : perm === "readOnly"
-          ? "bg-amber-50 text-amber-700 border-amber-200"
-          : "bg-slate-50 text-slate-500 border-slate-200"
-      }`}
-    >
-      {perm === "full"
-        ? dict.permFull
-        : perm === "senior"
-        ? dict.permSenior
-        : perm === "readOnly"
-        ? dict.permissionReadOnly
-        : dict.permNone}
-    </span>
-
-    {editable ? (
-      <select
-        value={acc.role}
-        onChange={async (e) => {
-          const newRole = e.target.value as AccountRole;
-          try {
-            const res = await fetch(`/api/admin/users/${acc.id}/role`, {
-              method: "PUT",
-              credentials: "include",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ role: newRole }),
-            });
-            if (res.ok) {
-              setAccounts((prev) =>
-                prev.map((item) =>
-                  item.id === acc.id ? { ...item, role: newRole } : item
-                )
-              );
-              alert(dict.updateRoleSuccess);
-            } else {
-              console.error("Role update failed:", res.status, await res.text());
-              alert("Failed to update role in DB");
-            }
-          } catch (err) {
-            console.error("Error updating role:", err);
-            alert("Failed to update role");
-          }
-        }}
-        className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded px-2 py-1 focus:ring-2 focus:ring-blue-500"
-      >
-        {currentUserRole === "root" && (
-          <option value="senior_staff">Senior Staff</option>
-        )}
-        <option value="staff">General Staff</option>
-        <option value="user">General User</option>
-      </select>
-    ) : (
-      <span className="text-xs text-slate-400 italic">{dict.noEditPermission}</span>
-    )}
-  </div>
-</td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-                    ) : currentMenu === "settings" ? (
+            <AccountsView
+              dict={dict}
+              accounts={accounts}
+              myId={session.user.id}
+              myRole={currentUserRole}
+              updateRole={updateRole}
+            />
+          ) : currentMenu === "settings" ? (
             /* タイトル設定画面 (Title Settings): 名称変更、ステータス変更、削除(安全機構付き) */
             <div className="space-y-6 max-w-2xl">
               <div className="bg-white p-8 rounded-xl shadow-xs border border-slate-200 space-y-6">
@@ -609,7 +328,9 @@ const canEditAccount = (acc: { id: string; role: AccountRole }) => {
                           if (res.ok) {
                             const data = (await res.json()) as { title?: GameTitle };
                             if (data.title) {
-                              setTitles(titles.map((tItem) => (tItem.id === selectedTitleId ? data.title! : tItem)));
+                              setTitles(titles.map((tItem) =>
+                                  tItem.id === selectedTitleId ? normalizeTitle({ ...tItem, ...data.title }) : tItem
+                                ));
                             }
                             alert("Title settings updated successfully!");
                           } else {

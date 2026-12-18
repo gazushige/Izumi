@@ -3,8 +3,9 @@ import type { Context } from "hono";
 import { createAuth, type Env } from "./auth";
 import { createDb } from "./db";
 import { user } from "./db/auth-schema";
-import { gameTitles } from "./db/game-schema";
 import { desc, eq } from "drizzle-orm";
+import { ENVIRONMENTS, type Environment } from "./DTO/game-dto";
+import { gameTitles, gameTitleStats } from "./db/game-schema";
 
 import { adminOnly } from "./middleware/admin";
 import { requirePermission } from "./middleware/require-permission";
@@ -154,32 +155,34 @@ adminApi.delete("/users/:id", requirePermission("users", "delete"), async (c) =>
 });
 
 // タイトル管理API
+type Db = ReturnType<typeof createDb>;
+type TitleRow = typeof gameTitles.$inferSelect;
+type StatsRow = typeof gameTitleStats.$inferSelect;
+
+// タイトル設定と統計を LEFT JOIN で取得（統計行が無いタイトルも返す）
+const selectTitles = (db: Db) =>
+  db
+    .select({ title: gameTitles, stats: gameTitleStats })
+    .from(gameTitles)
+    .leftJoin(gameTitleStats, eq(gameTitleStats.titleId, gameTitles.id));
+
+// 設定(GameTitleDTO)と統計(GameTitleStatsDTO)を分けたまま返す。
+// 統計行がまだ無い（未計測の）タイトルは stats: null とする
+const toTitleDto = (t: TitleRow, s: StatsRow | null) => ({ ...t, stats: s });
+
 adminApi.get("/titles", requirePermission("dashboard", "read"), async (c) => {
   const db = createDb(c.env.DB);
-  let allTitles = await db.select().from(gameTitles).orderBy(desc(gameTitles.updatedAt), desc(gameTitles.createdAt)).all();
+  const order = [desc(gameTitles.updatedAt), desc(gameTitles.createdAt)] as const;
+  let rows = await selectTitles(db).orderBy(...order).all();
 
-  // DBにタイトルが一件も無い場合はシンプルなダミーデータを作成しDB保存する
-  if (allTitles.length === 0) {
-    // GET /titles のダミー作成
-    const now = new Date();
-    const dummyTitle = {
-      id: "title-001",
-      name: "Epic Fantasy Online",
-      environment: "Development",
-      activePlayersToday: 1428,
-      totalRegisteredPlayers: 25600,
-      serverStatus: "Healthy",
-      dbUsage: "42.8 MB / 10 GB",
-      activeEndpoints: 14,
-      masterVersion: "v2.4.0-stable",
-      updatedAt: now,
-      createdAt: now,
-    };
-    await db.insert(gameTitles).values(dummyTitle).run();
-    allTitles = [dummyTitle];
+  // DBにタイトルが一件も無い場合はダミーを1件作成する（列の既定値を使用）
+  if (rows.length === 0) {
+    await db.insert(gameTitles).values({ id: "title-001", name: "Epic Fantasy Online" }).run();
+    await db.insert(gameTitleStats).values({ titleId: "title-001" }).run();
+    rows = await selectTitles(db).orderBy(...order).all();
   }
 
-  return c.json({ titles: allTitles });
+  return c.json({ titles: rows.map((r) => toTitleDto(r.title, r.stats)) });
 });
 
 adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
@@ -190,55 +193,53 @@ adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
   const db = createDb(c.env.DB);
   const countRes = await db.select({ count: gameTitles.id }).from(gameTitles).all();
   const newId = `title-${String(countRes.length + 1).padStart(3, "0")}`;
-  const now = new Date();
 
-  const newTitleObj = {
-    id: newId,
-    name,
-    environment: "Development", // 新規タイトル作成時は自動で development (Development) で作成される
-    activePlayersToday: 0,
-    totalRegisteredPlayers: 0,
-    serverStatus: "Healthy",
-    dbUsage: "0.5 MB / 10 GB",
-    activeEndpoints: 2,
-    masterVersion: "v1.0.0",
-    updatedAt: now,
-    createdAt: now,
-  };
+  // environment / masterVersion / 日時は列の既定値を使う
+  await db.insert(gameTitles).values({ id: newId, name }).run();
+  await db.insert(gameTitleStats).values({ titleId: newId }).run();
 
-  await db.insert(gameTitles).values(newTitleObj).run();
-  return c.json({ success: true, title: newTitleObj });
+  const row = await selectTitles(db).where(eq(gameTitles.id, newId)).get();
+  if (!row) return c.json({ error: "Failed to create title" }, 500);
+  return c.json({ success: true, title: toTitleDto(row.title, row.stats) });
 });
 
 adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("id");
   const body = await c.req.json<{ name?: string; environment?: string }>().catch(() => ({}) as { name?: string; environment?: string });
-  
+  const env = body.environment;
+  if (env !== undefined && !(ENVIRONMENTS as readonly string[]).includes(env)) {
+    return c.json({ error: "Invalid environment" }, 400);
+  }
+
   const db = createDb(c.env.DB);
   const existing = await db.select().from(gameTitles).where(eq(gameTitles.id, titleId)).get();
   if (!existing) return c.json({ error: "Title not found" }, 404);
 
-  const updateData: { name?: string; environment?: string; updatedAt: Date } = {
-    updatedAt: new Date(),
+  // 日時は epoch ms の number で扱う（スキーマが mode: "number" のため）
+  const updateData: { name?: string; environment?: string; updatedAt: number } = {
+    updatedAt: Date.now(),
   };
   if (body.name !== undefined) updateData.name = body.name.trim();
   if (body.environment !== undefined) updateData.environment = body.environment;
 
   await db.update(gameTitles).set(updateData).where(eq(gameTitles.id, titleId)).run();
-  const updated = await db.select().from(gameTitles).where(eq(gameTitles.id, titleId)).get();
 
-  return c.json({ success: true, title: updated });
+  const row = await selectTitles(db).where(eq(gameTitles.id, titleId)).get();
+  if (!row) return c.json({ error: "Title not found" }, 404);
+  return c.json({ success: true, title: toTitleDto(row.title, row.stats) });
 });
 
 adminApi.delete("/titles/:id", requirePermission("contents", "delete"), async (c) => {
   const titleId = c.req.param("id");
   const db = createDb(c.env.DB);
-  
-  const allTitles = await db.select().from(gameTitles).all();
+
+  const allTitles = await db.select({ id: gameTitles.id }).from(gameTitles).all();
   if (allTitles.length <= 1) {
     return c.json({ error: "Cannot delete the last remaining title." }, 400);
   }
 
+  // 外部キーの cascade に頼らず、統計も明示的に削除する
+  await db.delete(gameTitleStats).where(eq(gameTitleStats.titleId, titleId)).run();
   await db.delete(gameTitles).where(eq(gameTitles.id, titleId)).run();
   return c.json({ success: true });
 });

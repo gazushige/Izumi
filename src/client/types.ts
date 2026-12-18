@@ -1,0 +1,28 @@
+// 複数の画面で共有する型定義
+import type { t } from "./lib/t";
+
+/** 表示言語に対応した翻訳辞書の型 */
+export type Dict = (typeof t)[keyof typeof t];
+
+/** ゲームタイトル1件分の情報 */
+export interface GameTitle {
+  id: string;
+  name: string;
+  environment: string;
+  activePlayersToday: number;
+  totalRegisteredPlayers: number;
+  serverStatus: string;
+  dbUsage: string;
+  activeEndpoints: number;
+  masterVersion: string;
+}
+
+/** アカウントのロール（root が最上位） */
+export type AccountRole = "root" | "senior_staff" | "staff" | "user";
+
+/** アカウント一覧の1行分 */
+export interface Account {
+  id: string;
+  name: string;
+  role: AccountRole;
+}

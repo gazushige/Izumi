@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "012c71ac-6b1a-455e-ac87-93a4a30af06e",
+  "id": "a000214e-1d40-43c5-b4c5-b40092765a10",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -409,6 +409,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "requested_role": {
+          "name": "requested_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "banned": {
           "name": "banned",
           "type": "integer",
@@ -439,6 +446,14 @@
             "email"
           ],
           "isUnique": true
+        },
+        "user_single_root": {
+          "name": "user_single_root",
+          "columns": [
+            "role"
+          ],
+          "isUnique": true,
+          "where": "\"user\".\"role\" = 'root'"
         }
       },
       "foreignKeys": {},
@@ -508,6 +523,258 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "dag_edges": {
+      "name": "dag_edges",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "graph_key": {
+          "name": "graph_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_node_id": {
+          "name": "from_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_node_id": {
+          "name": "to_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "condition_data": {
+          "name": "condition_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "dag_edges_from_to_idx": {
+          "name": "dag_edges_from_to_idx",
+          "columns": [
+            "from_node_id",
+            "to_node_id"
+          ],
+          "isUnique": true
+        },
+        "dag_edges_graph_idx": {
+          "name": "dag_edges_graph_idx",
+          "columns": [
+            "title_id",
+            "graph_key"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dag_edges_from_node_id_dag_nodes_id_fk": {
+          "name": "dag_edges_from_node_id_dag_nodes_id_fk",
+          "tableFrom": "dag_edges",
+          "tableTo": "dag_nodes",
+          "columnsFrom": [
+            "from_node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dag_edges_to_node_id_dag_nodes_id_fk": {
+          "name": "dag_edges_to_node_id_dag_nodes_id_fk",
+          "tableFrom": "dag_edges",
+          "tableTo": "dag_nodes",
+          "columnsFrom": [
+            "to_node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "dag_graphs": {
+      "name": "dag_graphs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "graph_key": {
+          "name": "graph_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "dag_graphs_title_graph_idx": {
+          "name": "dag_graphs_title_graph_idx",
+          "columns": [
+            "title_id",
+            "graph_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "dag_nodes": {
+      "name": "dag_nodes",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "graph_key": {
+          "name": "graph_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "node_key": {
+          "name": "node_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "dag_nodes_title_graph_node_idx": {
+          "name": "dag_nodes_title_graph_node_idx",
+          "columns": [
+            "title_id",
+            "graph_key",
+            "node_key"
+          ],
+          "isUnique": true
+        },
+        "dag_nodes_title_graph_idx": {
+          "name": "dag_nodes_title_graph_idx",
+          "columns": [
+            "title_id",
+            "graph_key"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "friends": {
       "name": "friends",
       "columns": {
@@ -518,15 +785,15 @@
           "notNull": true,
           "autoincrement": false
         },
-        "player_id": {
-          "name": "player_id",
+        "requester_id": {
+          "name": "requester_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "friend_id": {
-          "name": "friend_id",
+        "addressee_id": {
+          "name": "addressee_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -552,33 +819,40 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
-        "friends_player_friend_idx": {
-          "name": "friends_player_friend_idx",
+        "friends_pair_idx": {
+          "name": "friends_pair_idx",
           "columns": [
-            "player_id",
-            "friend_id"
+            "(case when \"requester_id\" < \"addressee_id\" then \"requester_id\" || ':' || \"addressee_id\" else \"addressee_id\" || ':' || \"requester_id\" end)"
           ],
           "isUnique": true
         },
-        "friends_player_id_idx": {
-          "name": "friends_player_id_idx",
+        "friends_requester_idx": {
+          "name": "friends_requester_idx",
           "columns": [
-            "player_id"
+            "requester_id"
+          ],
+          "isUnique": false
+        },
+        "friends_addressee_idx": {
+          "name": "friends_addressee_idx",
+          "columns": [
+            "addressee_id"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "friends_player_id_players_id_fk": {
-          "name": "friends_player_id_players_id_fk",
+        "friends_requester_id_players_id_fk": {
+          "name": "friends_requester_id_players_id_fk",
           "tableFrom": "friends",
           "tableTo": "players",
           "columnsFrom": [
-            "player_id"
+            "requester_id"
           ],
           "columnsTo": [
             "id"
@@ -586,12 +860,96 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "friends_friend_id_players_id_fk": {
-          "name": "friends_friend_id_players_id_fk",
+        "friends_addressee_id_players_id_fk": {
+          "name": "friends_addressee_id_players_id_fk",
           "tableFrom": "friends",
           "tableTo": "players",
           "columnsFrom": [
-            "friend_id"
+            "addressee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "friends_not_self_chk": {
+          "name": "friends_not_self_chk",
+          "value": "\"friends\".\"requester_id\" <> \"friends\".\"addressee_id\""
+        }
+      }
+    },
+    "game_title_stats": {
+      "name": "game_title_stats",
+      "columns": {
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active_players_today": {
+          "name": "active_players_today",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "total_registered_players": {
+          "name": "total_registered_players",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "server_status": {
+          "name": "server_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Healthy'"
+        },
+        "db_usage": {
+          "name": "db_usage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0.5 MB / 10 GB'"
+        },
+        "active_endpoints": {
+          "name": "active_endpoints",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 2
+        },
+        "measured_at": {
+          "name": "measured_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "game_title_stats_title_id_game_titles_id_fk": {
+          "name": "game_title_stats_title_id_game_titles_id_fk",
+          "tableFrom": "game_title_stats",
+          "tableTo": "game_titles",
+          "columnsFrom": [
+            "title_id"
           ],
           "columnsTo": [
             "id"
@@ -604,8 +962,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "guild_bbs_posts": {
-      "name": "guild_bbs_posts",
+    "game_titles": {
+      "name": "game_titles",
       "columns": {
         "id": {
           "name": "id",
@@ -614,26 +972,28 @@
           "notNull": true,
           "autoincrement": false
         },
-        "guild_id": {
-          "name": "guild_id",
+        "name": {
+          "name": "name",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "player_id": {
-          "name": "player_id",
+        "environment": {
+          "name": "environment",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "'Development'"
         },
-        "message": {
-          "name": "message",
+        "master_version": {
+          "name": "master_version",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "'v1.0.0'"
         },
         "created_at": {
           "name": "created_at",
@@ -642,46 +1002,18 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "guild_bbs_guild_created_idx": {
-          "name": "guild_bbs_guild_created_idx",
-          "columns": [
-            "guild_id",
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "guild_bbs_posts_guild_id_guilds_id_fk": {
-          "name": "guild_bbs_posts_guild_id_guilds_id_fk",
-          "tableFrom": "guild_bbs_posts",
-          "tableTo": "guilds",
-          "columnsFrom": [
-            "guild_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         },
-        "guild_bbs_posts_player_id_players_id_fk": {
-          "name": "guild_bbs_posts_player_id_players_id_fk",
-          "tableFrom": "guild_bbs_posts",
-          "tableTo": "players",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -783,6 +1115,185 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "guild_thread_responses": {
+      "name": "guild_thread_responses",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "res_number": {
+          "name": "res_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "guild_thread_responses_thread_number_idx": {
+          "name": "guild_thread_responses_thread_number_idx",
+          "columns": [
+            "thread_id",
+            "res_number"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "guild_thread_responses_thread_id_guild_threads_id_fk": {
+          "name": "guild_thread_responses_thread_id_guild_threads_id_fk",
+          "tableFrom": "guild_thread_responses",
+          "tableTo": "guild_threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "guild_thread_responses_player_id_players_id_fk": {
+          "name": "guild_thread_responses_player_id_players_id_fk",
+          "tableFrom": "guild_thread_responses",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "guild_threads": {
+      "name": "guild_threads",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guild_id": {
+          "name": "guild_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "guild_threads_guild_updated_idx": {
+          "name": "guild_threads_guild_updated_idx",
+          "columns": [
+            "guild_id",
+            "updated_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "guild_threads_guild_id_guilds_id_fk": {
+          "name": "guild_threads_guild_id_guilds_id_fk",
+          "tableFrom": "guild_threads",
+          "tableTo": "guilds",
+          "columnsFrom": [
+            "guild_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "guild_threads_player_id_players_id_fk": {
+          "name": "guild_threads_player_id_players_id_fk",
+          "tableFrom": "guild_threads",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "guilds": {
       "name": "guilds",
       "columns": {
@@ -851,7 +1362,7 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": 30
+          "default": 20
         },
         "join_policy": {
           "name": "join_policy",
@@ -874,7 +1385,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -930,13 +1442,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "item_type": {
-          "name": "item_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
         "quantity": {
           "name": "quantity",
           "type": "integer",
@@ -944,6 +1449,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": 1
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "exp": {
+          "name": "exp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "custom_data": {
           "name": "custom_data",
@@ -1001,7 +1520,178 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "inventories_quantity_chk": {
+          "name": "inventories_quantity_chk",
+          "value": "\"inventories\".\"quantity\" >= 0"
+        },
+        "inventories_level_exp_pair_chk": {
+          "name": "inventories_level_exp_pair_chk",
+          "value": "(\"inventories\".\"level\" is null) = (\"inventories\".\"exp\" is null)"
+        }
+      }
+    },
+    "item_definitions": {
+      "name": "item_definitions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "item_type": {
+          "name": "item_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tags": {
+          "name": "tags",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "rarity": {
+          "name": "rarity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "stackable": {
+          "name": "stackable",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_stack": {
+          "name": "max_stack",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attributes": {
+          "name": "attributes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "level_table_id": {
+          "name": "level_table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "item_definitions_title_item_idx": {
+          "name": "item_definitions_title_item_idx",
+          "columns": [
+            "title_id",
+            "item_id"
+          ],
+          "isUnique": true
+        },
+        "item_definitions_title_type_idx": {
+          "name": "item_definitions_title_type_idx",
+          "columns": [
+            "title_id",
+            "item_type"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "item_definitions_level_table_id_level_tables_id_fk": {
+          "name": "item_definitions_level_table_id_level_tables_id_fk",
+          "tableFrom": "item_definitions",
+          "tableTo": "level_tables",
+          "columnsFrom": [
+            "level_table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "item_definitions_max_stack_chk": {
+          "name": "item_definitions_max_stack_chk",
+          "value": "\"item_definitions\".\"max_stack\" is null or \"item_definitions\".\"max_stack\" > 0"
+        }
+      }
     },
     "leaderboards": {
       "name": "leaderboards",
@@ -1053,7 +1743,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1095,6 +1786,176 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "level_table_rows": {
+      "name": "level_table_rows",
+      "columns": {
+        "table_id": {
+          "name": "table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cumulative_exp": {
+          "name": "cumulative_exp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "params": {
+          "name": "params",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "effects": {
+          "name": "effects",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "level_table_rows_exp_idx": {
+          "name": "level_table_rows_exp_idx",
+          "columns": [
+            "table_id",
+            "cumulative_exp"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "level_table_rows_table_id_level_tables_id_fk": {
+          "name": "level_table_rows_table_id_level_tables_id_fk",
+          "tableFrom": "level_table_rows",
+          "tableTo": "level_tables",
+          "columnsFrom": [
+            "table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "level_table_rows_table_id_level_pk": {
+          "columns": [
+            "table_id",
+            "level"
+          ],
+          "name": "level_table_rows_table_id_level_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "level_table_rows_level_chk": {
+          "name": "level_table_rows_level_chk",
+          "value": "\"level_table_rows\".\"level\" >= 1"
+        },
+        "level_table_rows_exp_chk": {
+          "name": "level_table_rows_exp_chk",
+          "value": "\"level_table_rows\".\"cumulative_exp\" >= 0"
+        }
+      }
+    },
+    "level_tables": {
+      "name": "level_tables",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "table_key": {
+          "name": "table_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_level": {
+          "name": "max_level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "param_defs": {
+          "name": "param_defs",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "level_tables_title_key_idx": {
+          "name": "level_tables_title_key_idx",
+          "columns": [
+            "title_id",
+            "table_key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "level_tables_max_level_chk": {
+          "name": "level_tables_max_level_chk",
+          "value": "\"level_tables\".\"max_level\" >= 1"
+        }
+      }
+    },
     "mails": {
       "name": "mails",
       "columns": {
@@ -1112,8 +1973,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "player_id": {
-          "name": "player_id",
+        "target_player_id": {
+          "name": "target_player_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1137,24 +1998,9 @@
           "name": "rewards",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "read": {
-          "name": "read",
-          "type": "integer",
-          "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": false
-        },
-        "claimed": {
-          "name": "claimed",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
+          "default": "'[]'"
         },
         "expires_at": {
           "name": "expires_at",
@@ -1173,10 +2019,10 @@
         }
       },
       "indexes": {
-        "mails_player_id_idx": {
-          "name": "mails_player_id_idx",
+        "mails_target_player_idx": {
+          "name": "mails_target_player_idx",
           "columns": [
-            "player_id"
+            "target_player_id"
           ],
           "isUnique": false
         },
@@ -1189,12 +2035,12 @@
         }
       },
       "foreignKeys": {
-        "mails_player_id_players_id_fk": {
-          "name": "mails_player_id_players_id_fk",
+        "mails_target_player_id_players_id_fk": {
+          "name": "mails_target_player_id_players_id_fk",
           "tableFrom": "mails",
           "tableTo": "players",
           "columnsFrom": [
-            "player_id"
+            "target_player_id"
           ],
           "columnsTo": [
             "id"
@@ -1258,7 +2104,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1281,6 +2128,447 @@
         }
       },
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "player_bans": {
+      "name": "player_bans",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "banned_by_user_id": {
+          "name": "banned_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revoked_by_user_id": {
+          "name": "revoked_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "player_bans_player_idx": {
+          "name": "player_bans_player_idx",
+          "columns": [
+            "player_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "player_bans_player_id_players_id_fk": {
+          "name": "player_bans_player_id_players_id_fk",
+          "tableFrom": "player_bans",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_bans_banned_by_user_id_user_id_fk": {
+          "name": "player_bans_banned_by_user_id_user_id_fk",
+          "tableFrom": "player_bans",
+          "tableTo": "user",
+          "columnsFrom": [
+            "banned_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "player_bans_revoked_by_user_id_user_id_fk": {
+          "name": "player_bans_revoked_by_user_id_user_id_fk",
+          "tableFrom": "player_bans",
+          "tableTo": "user",
+          "columnsFrom": [
+            "revoked_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "player_bans_period_chk": {
+          "name": "player_bans_period_chk",
+          "value": "\"player_bans\".\"expires_at\" is null or \"player_bans\".\"expires_at\" > \"player_bans\".\"starts_at\""
+        }
+      }
+    },
+    "player_dag_progress": {
+      "name": "player_dag_progress",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "graph_key": {
+          "name": "graph_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "node_id": {
+          "name": "node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "progress_data": {
+          "name": "progress_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unlocked_at": {
+          "name": "unlocked_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "player_dag_progress_player_node_idx": {
+          "name": "player_dag_progress_player_node_idx",
+          "columns": [
+            "player_id",
+            "node_id"
+          ],
+          "isUnique": true
+        },
+        "player_dag_progress_player_graph_idx": {
+          "name": "player_dag_progress_player_graph_idx",
+          "columns": [
+            "player_id",
+            "graph_key"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "player_dag_progress_player_id_players_id_fk": {
+          "name": "player_dag_progress_player_id_players_id_fk",
+          "tableFrom": "player_dag_progress",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_dag_progress_node_id_dag_nodes_id_fk": {
+          "name": "player_dag_progress_node_id_dag_nodes_id_fk",
+          "tableFrom": "player_dag_progress",
+          "tableTo": "dag_nodes",
+          "columnsFrom": [
+            "node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "player_mail_states": {
+      "name": "player_mail_states",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mail_id": {
+          "name": "mail_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "read": {
+          "name": "read",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "claimed": {
+          "name": "claimed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "player_mail_states_player_mail_idx": {
+          "name": "player_mail_states_player_mail_idx",
+          "columns": [
+            "player_id",
+            "mail_id"
+          ],
+          "isUnique": true
+        },
+        "player_mail_states_mail_idx": {
+          "name": "player_mail_states_mail_idx",
+          "columns": [
+            "mail_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "player_mail_states_player_id_players_id_fk": {
+          "name": "player_mail_states_player_id_players_id_fk",
+          "tableFrom": "player_mail_states",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_mail_states_mail_id_mails_id_fk": {
+          "name": "player_mail_states_mail_id_mails_id_fk",
+          "tableFrom": "player_mail_states",
+          "tableTo": "mails",
+          "columnsFrom": [
+            "mail_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "player_skills": {
+      "name": "player_skills",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_id": {
+          "name": "skill_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "is_equipped": {
+          "name": "is_equipped",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "slot_index": {
+          "name": "slot_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "acquired_at": {
+          "name": "acquired_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "player_skills_player_skill_idx": {
+          "name": "player_skills_player_skill_idx",
+          "columns": [
+            "player_id",
+            "skill_id"
+          ],
+          "isUnique": true
+        },
+        "player_skills_player_idx": {
+          "name": "player_skills_player_idx",
+          "columns": [
+            "player_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "player_skills_player_id_players_id_fk": {
+          "name": "player_skills_player_id_players_id_fk",
+          "tableFrom": "player_skills",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "player_skills_skill_id_skills_id_fk": {
+          "name": "player_skills_skill_id_skills_id_fk",
+          "tableFrom": "player_skills",
+          "tableTo": "skills",
+          "columnsFrom": [
+            "skill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -1333,21 +2621,6 @@
           "autoincrement": false,
           "default": 0
         },
-        "banned": {
-          "name": "banned",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "ban_reason": {
-          "name": "ban_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -1361,7 +2634,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1400,6 +2674,265 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "skills": {
+      "name": "skills",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_key": {
+          "name": "skill_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_type": {
+          "name": "skill_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "element": {
+          "name": "element",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mp_cost": {
+          "name": "mp_cost",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "cooldown_seconds": {
+          "name": "cooldown_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effect_data": {
+          "name": "effect_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dag_node_id": {
+          "name": "dag_node_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "level_table_id": {
+          "name": "level_table_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "skills_title_key_idx": {
+          "name": "skills_title_key_idx",
+          "columns": [
+            "title_id",
+            "skill_key"
+          ],
+          "isUnique": true
+        },
+        "skills_title_type_idx": {
+          "name": "skills_title_type_idx",
+          "columns": [
+            "title_id",
+            "skill_type"
+          ],
+          "isUnique": false
+        },
+        "skills_dag_node_idx": {
+          "name": "skills_dag_node_idx",
+          "columns": [
+            "dag_node_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "skills_dag_node_id_dag_nodes_id_fk": {
+          "name": "skills_dag_node_id_dag_nodes_id_fk",
+          "tableFrom": "skills",
+          "tableTo": "dag_nodes",
+          "columnsFrom": [
+            "dag_node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "skills_level_table_id_level_tables_id_fk": {
+          "name": "skills_level_table_id_level_tables_id_fk",
+          "tableFrom": "skills",
+          "tableTo": "level_tables",
+          "columnsFrom": [
+            "level_table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "staff_approval_requests": {
+      "name": "staff_approval_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_role": {
+          "name": "requested_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Pending'"
+        },
+        "approved_by_user_id": {
+          "name": "approved_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        }
+      },
+      "indexes": {
+        "staff_approval_user_idx": {
+          "name": "staff_approval_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "staff_approval_status_idx": {
+          "name": "staff_approval_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "staff_approval_pending_user_idx": {
+          "name": "staff_approval_pending_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": true,
+          "where": "\"staff_approval_requests\".\"status\" = 'Pending'"
+        }
+      },
+      "foreignKeys": {
+        "staff_approval_requests_user_id_user_id_fk": {
+          "name": "staff_approval_requests_user_id_user_id_fk",
+          "tableFrom": "staff_approval_requests",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "staff_approval_requests_approved_by_user_id_user_id_fk": {
+          "name": "staff_approval_requests_approved_by_user_id_user_id_fk",
+          "tableFrom": "staff_approval_requests",
+          "tableTo": "user",
+          "columnsFrom": [
+            "approved_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "titleData": {
       "name": "titleData",
       "columns": {
@@ -1431,8 +2964,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "access_level": {
-          "name": "access_level",
+        "read_permission": {
+          "name": "read_permission",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -1444,7 +2977,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1493,13 +3027,21 @@
           "notNull": true,
           "autoincrement": false
         },
-        "access_level": {
-          "name": "access_level",
+        "read_permission": {
+          "name": "read_permission",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'Public'"
+          "default": "'Private'"
+        },
+        "write_permission": {
+          "name": "write_permission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'Server'"
         },
         "version": {
           "name": "version",
@@ -1514,7 +3056,8 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1586,12 +3129,21 @@
           "autoincrement": false,
           "default": 0
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
         }
       },
       "indexes": {
@@ -1750,6 +3302,14 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {}
+    "indexes": {
+      "friends_pair_idx": {
+        "columns": {
+          "(case when \"requester_id\" < \"addressee_id\" then \"requester_id\" || ':' || \"addressee_id\" else \"addressee_id\" || ':' || \"requester_id\" end)": {
+            "isExpression": true
+          }
+        }
+      }
+    }
   }
 }
