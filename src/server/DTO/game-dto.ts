@@ -204,11 +204,12 @@ export interface VirtualCurrencyTransactionDTO {
  * 表示・検索用の分類は ItemDefinitionDTO.category / tags (自由文字列) で表す。
  */
 export const ITEM_TYPES = [
-  "Weapon",
+  "Equipment",
   "Consumable",
   "Material",
   "Currency",
   "Character",
+  "miscellaneous",
 ] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
@@ -225,6 +226,7 @@ export interface ItemDefinitionDTO extends HasLevelTableRef {
   itemId: string;
   name: string;
   description: string;
+  iconUrl?: string | null;
   itemType: ItemType;
   /** 表示・検索用の自由分類 (例: "sword", "gem")。挙動には使わない */
   category?: string | null;
@@ -238,7 +240,6 @@ export interface ItemDefinitionDTO extends HasLevelTableRef {
    *     (インベントリ側に stackable 列がなく、部分ユニーク索引を張れないため)
    * false: 1 個ごとに itemInstanceId を持つ行を作る (武器、キャラクターなど)
    */
-  stackable: boolean;
   /** stackable のときの 1 行あたり上限。null は上限なし */
   maxStack?: number | null;
   /**
@@ -246,6 +247,7 @@ export interface ItemDefinitionDTO extends HasLevelTableRef {
    * 絞り込みに使う項目は列に昇格させる。
    */
   attributes?: JsonValue | null;
+  levelTableId?: string | null;
   version: number;
   createdAt: EpochMs;
   updatedAt: EpochMs;
@@ -586,4 +588,50 @@ export interface PlayerSkillDTO {
   isEquipped: boolean;
   slotIndex?: number | null;
   acquiredAt: EpochMs;
+}
+type Visibility = "internal" | "public";   // entitled は将来追加
+
+// 単体ファイル用(アイコン等)。Version は後付け可能にしておく
+export interface AssetDTO {
+  id: string;
+  titleId: string;
+  assetKey: string;
+  name: string;
+  description?: string | null;
+  visibility: Visibility;
+  objectKey: string;          // URL は持たない
+  size: number;
+  sha256: string;
+  contentType: string;
+  status: "pending" | "ready" | "failed";
+  metadata?: JsonValue | null;
+  createdBy: string;
+  createdAt: EpochMs;
+  updatedAt: EpochMs;
+  deletedAt?: EpochMs | null;
+}
+
+// ビルド一式(パッチ配信の単位)
+export interface ReleaseDTO {
+  id: string;
+  titleId: string;
+  platform: string;           // "windows" | "android" | "ios" ...
+  channel: string;            // "dev" | "stg" | "prod" 等
+  name: string;               // 例: ビルド番号
+  prefix: string;             // 例 "{titleId}/{platform}/{releaseId}/"
+  fileCount: number;
+  totalSize: number;
+  status: "uploading" | "ready" | "failed";
+  metadata?: JsonValue | null;   // エンジン固有情報はここ
+  createdBy: string;
+  createdAt: EpochMs;
+}
+
+// チャンネルが現在どの Release を指すか(公開切り替え・ロールバック用)
+export interface ChannelPointerDTO {
+  titleId: string;
+  platform: string;
+  channel: string;
+  releaseId: string;
+  updatedAt: EpochMs;
 }

@@ -3,12 +3,13 @@ import type { t } from "../lib/t";
 
 export type MenuKey =
   | "dashboard" | "players" | "master" | "inventory" | "economy" | "events"
-  | "skills" | "group" | "settings" | "global-settings" | "accounts" | "schedule" | "assets";
+  | "skills" | "group" | "settings" | "global-settings" | "accounts" | "schedule" | "assets" | "versioning" | "level";
 
 export const MENU_ITEMS: { key: MenuKey; labelKey: keyof (typeof t)["en"]; icon: string }[] = [
   { key: "dashboard", labelKey: "menu_dashboard", icon: "📊" },
   { key: "players", labelKey: "menu_players", icon: "👥" },
   { key: "master", labelKey: "menu_master", icon: "📦" },
+  { key: "level", labelKey: "menu_level", icon: "🎨" },
   { key: "inventory", labelKey: "menu_inventory", icon: "🎒" },
   { key: "economy", labelKey: "menu_economy", icon: "🪙" },
   { key: "events", labelKey: "menu_events", icon: "🎯" },
@@ -16,6 +17,7 @@ export const MENU_ITEMS: { key: MenuKey; labelKey: keyof (typeof t)["en"]; icon:
   { key: "group", labelKey: "menu_group", icon: "👥" },
   { key: "schedule", labelKey: "menu_schedule", icon: "⏰" },
   { key: "assets", labelKey: "menu_assets", icon: "🖼️" },
+  { key: "versioning", labelKey: "menu_versioning", icon: "🔄" },
   { key: "accounts", labelKey: "menu_accounts", icon: "🔐" },
   { key: "settings", labelKey: "menu_settings", icon: "⚙️" },
   { key: "global-settings", labelKey: "menu_globalSettings", icon: "🌐" },

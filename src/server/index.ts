@@ -4,8 +4,10 @@ import { createDb } from "./db";
 import { user } from "./db/auth-schema";
 import {  eq } from "drizzle-orm";
 
-import {adminApi} from "./admin";
+import { adminApi } from "./admin";
 import { gameApi } from "./api";
+import { playersAdminApi } from "./players";
+import { masterAdminApi } from "./master";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -57,6 +59,8 @@ app.get("/api/health", (c) => {
 });
 
 app.route("/api/admin", adminApi);
+app.route("/api/admin/players", playersAdminApi);
+app.route("/api/admin/master", masterAdminApi);
 
 app.route("/api/game", gameApi);
 export default app;

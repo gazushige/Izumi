@@ -1,121 +1,108 @@
-// プレイヤー管理画面（モックデータとUI実装）
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Dict } from "../../types";
 
-export interface MockPlayer {
-  account_id: string;      // Better Auth User IDに相当
+export interface DBPlayer {
+  account_id: string;      // Better Auth User ID
   user_id: string;         // タイトルごとの Player ID
   display_name: string;
   email: string;
   ip: string;
   last_login_at: string;
-  status: "active" | "banned" | "suspended";
+  created_at: string;
+  status: "active" | "suspended" | "banned";
   level: number;
   gold: number;
   gems: number;
-  created_at: string;
 }
 
-const INITIAL_PLAYERS: MockPlayer[] = [
-  {
-    account_id: "acc_usr_9f81a2c3",
-    user_id: "ply_001_hero",
-    display_name: "ValiantKnight",
-    email: "knight@example.com",
-    ip:"192.168.1.100",
-    last_login_at: "2026-12-18 14:32:00",
-    status: "active",
-    level: 45,
-    gold: 125000,
-    gems: 1200,
-    created_at: "2026-10-01 10:00:00",
-  },
-  {
-    account_id: "acc_usr_4b72e1f9",
-    user_id: "ply_002_mage",
-    display_name: "ArcaneMage",
-    email: "mage@example.com",
-    ip:"192.168.1.101",
-    last_login_at: "2026-12-18 12:15:00",
-    status: "active",
-    level: 42,
-    gold: 84000,
-    gems: 450,
-    created_at: "2026-10-05 11:20:00",
-  },
-  {
-    account_id: "acc_usr_7c33d8a1",
-    user_id: "ply_003_rogue",
-    display_name: "ShadowRogue",
-    email: "rogue@example.com",
-    ip: "192.168.1.102",
-    last_login_at: "2026-12-17 19:40:00",
-    status: "suspended",
-    level: 30,
-    gold: 15200,
-    gems: 50,
-    created_at: "2026-11-01 15:10:00",
-  },
-  {
-    account_id: "acc_usr_1d88b4e2",
-    user_id: "ply_004_tank",
-    display_name: "IronBastion",
-    email: "tank@example.com",
-    ip: "192.168.1.103",
-    last_login_at: "2026-12-15 08:22:00",
-    status: "banned",
-    level: 18,
-    gold: 3400,
-    gems: 0,
-    created_at: "2026-11-12 09:00:00",
-  },
-  {
-    account_id: "acc_usr_5e99f6c7",
-    user_id: "ply_005_healer",
-    display_name: "DivinePriest",
-    email: "priest@example.com",
-    ip: "192.168.1.104",
-    last_login_at: "2026-12-18 15:05:00",
-    status: "active",
-    level: 44,
-    gold: 98000,
-    gems: 2400,
-    created_at: "2026-10-02 14:30:00",
-  },
-  {
-    account_id: "acc_usr_3a22c1b8",
-    user_id: "ply_006_archer",
-    display_name: "WindSniper",
-    email: "archer@example.com",
-    ip: "192.168.1.105",
-    last_login_at: "2026-12-16 22:11:00",
-    status: "active",
-    level: 37,
-    gold: 45000,
-    gems: 300,
-    created_at: "2026-10-20 18:00:00",
-  }
-];
-
-export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string }) {
-  const [players, setPlayers] = useState<MockPlayer[]>(INITIAL_PLAYERS);
+export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
+  const [players, setPlayers] = useState<DBPlayer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [selectedPlayer, setSelectedPlayer] = useState<MockPlayer | null>(null);
+  const [selectedPlayer, setSelectedPlayer] = useState<DBPlayer | null>(null);
   const [activeTab, setActiveTab] = useState<"info" | "inventory" | "economy" | "userdata">("info");
   const [notification, setNotification] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const showToast = (msg: string) => {
     setNotification(msg);
     setTimeout(() => setNotification(null), 3000);
   };
 
-  const handleStatusChange = (userId: string, newStatus: MockPlayer["status"]) => {
-    setPlayers(players.map(p => p.user_id === userId ? { ...p, status: newStatus } : p));
-    if (selectedPlayer && selectedPlayer.user_id === userId) {
-      setSelectedPlayer({ ...selectedPlayer, status: newStatus });
+  // ① 選択中のタイトルのプレイヤー一覧をDBから取得
+  const fetchPlayers = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/players/${titleId}`);
+      const data = await res.json() as { success?: boolean; players?: DBPlayer[]; error?: string };
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to fetch players");
+      }
+      setPlayers(data.players || []);
+    } catch (err: any) {
+      setError(err.message || "Failed to connect to backend");
+    } finally {
+      setLoading(false);
     }
-    showToast(`Player ${userId} status updated to [${newStatus}]`);
+  };
+
+  useEffect(() => {
+    fetchPlayers();
+  }, [titleId]);
+
+  // ② プレイヤーのステータス変更（BAN / Suspend / Active）
+  const handleStatusChange = async (playerId: string, newStatus: DBPlayer["status"]) => {
+    // 権限チェック (root または senior_staff のみ)
+    if (myRole !== "root" && myRole !== "senior_staff") {
+      showToast("Error: Senior staff or root admin role is required to modify player status.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/admin/players/${playerId}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json() as { success?: boolean; error?: string };
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update status");
+      }
+      showToast(`Player status updated to [${newStatus}] successfully.`);
+      fetchPlayers();
+      if (selectedPlayer && selectedPlayer.user_id === playerId) {
+        setSelectedPlayer({ ...selectedPlayer, status: newStatus });
+      }
+    } catch (err: any) {
+      showToast(`Error: ${err.message}`);
+    }
+  };
+
+  // ②③ ハードデリート（法的トラブル等の非常用・rootのみ）
+  const handleHardDelete = async (playerId: string) => {
+    if (myRole !== "root") {
+      showToast("Error: Only root admin can perform hard deletion.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/admin/players/${playerId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json() as { success?: boolean; error?: string };
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to delete player");
+      }
+      showToast("Player permanently deleted.");
+      setShowDeleteConfirm(false);
+      setSelectedPlayer(null);
+      fetchPlayers();
+    } catch (err: any) {
+      showToast(`Error: ${err.message}`);
+    }
   };
 
   const filteredPlayers = players.filter(p => {
@@ -146,11 +133,17 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
             <h1 className="text-xl font-bold text-slate-800">Players Management</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Active Title: <span className="font-semibold text-slate-700">{titleName}</span> — Manage player accounts, states, and game data.
+            Active Title: <span className="font-semibold text-slate-700">{titleName}</span> ({titleId}) — Filtered to current game title.
           </p>
         </div>
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="text-right hidden md:block">
+          <button
+            onClick={fetchPlayers}
+            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition flex items-center gap-1.5"
+          >
+            <span>🔄</span> Refresh
+          </button>
+          <div className="text-right hidden md:block pl-3 border-l border-slate-200">
             <div className="text-xs text-slate-400">Total Players</div>
             <div className="text-lg font-bold text-slate-700">{players.length}</div>
           </div>
@@ -186,91 +179,97 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
 
       {/* プレイヤー一覧テーブル */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">Display Name / IDs</th>
-                <th className="py-3 px-4">Last IP</th>
-                <th className="py-3 px-4">Last Login</th>
-                <th className="py-3 px-4">Created At</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredPlayers.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
-                    No players found matching your query.
-                  </td>
+        {loading ? (
+          <div className="py-20 text-center text-slate-400 animate-pulse">Loading players from database...</div>
+        ) : error ? (
+          <div className="py-20 text-center text-rose-500">Error: {error}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  <th className="py-3 px-4">Display Name / IDs</th>
+                  <th className="py-3 px-4">Last IP</th>
+                  <th className="py-3 px-4">Last Login</th>
+                  <th className="py-3 px-4">Created At</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
-              ) : (
-                filteredPlayers.map((player) => (
-                  <tr
-                    key={player.user_id}
-                    onClick={() => { setSelectedPlayer(player); setActiveTab("info"); }}
-                    className="hover:bg-blue-50/40 transition cursor-pointer group"
-                  >
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-800 group-hover:text-blue-600 transition flex items-center space-x-2">
-                        <span>{player.display_name}</span>
-                      </div>
-                      <div className="text-xs font-mono text-slate-400 mt-0.5">
-                        User: <span className="text-slate-600">{player.user_id}</span> | Acc: <span className="text-slate-600">{player.account_id}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 text-xs">
-                      {player.ip}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-mono text-slate-500">
-                      {player.last_login_at}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-mono text-slate-500">
-                      {player.created_at}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        player.status === "active" ? "bg-emerald-100 text-emerald-800" :
-                        player.status === "suspended" ? "bg-amber-100 text-amber-800" :
-                        "bg-rose-100 text-rose-800"
-                      }`}>
-                        {player.status.toUpperCase()}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => { setSelectedPlayer(player); setActiveTab("info"); }}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-xs font-medium transition"
-                        >
-                          Details
-                        </button>
-                        {player.status === "active" ? (
-                          <button
-                            onClick={() => handleStatusChange(player.user_id, "banned")}
-                            className="px-2 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg text-xs font-medium transition"
-                            title="Ban Player"
-                          >
-                            Ban
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => handleStatusChange(player.user_id, "active")}
-                            className="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-600 rounded-lg text-xs font-medium transition"
-                            title="Unban / Activate"
-                          >
-                            Activate
-                          </button>
-                        )}
-                      </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredPlayers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-12 text-center text-slate-400">
+                      No players found for this title matching your query.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  filteredPlayers.map((player) => (
+                    <tr
+                      key={player.user_id}
+                      onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); }}
+                      className="hover:bg-blue-50/40 transition cursor-pointer group"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-800 group-hover:text-blue-600 transition flex items-center space-x-2">
+                          <span>{player.display_name}</span>
+                        </div>
+                        <div className="text-xs font-mono text-slate-400 mt-0.5">
+                          Player: <span className="text-slate-600">{player.user_id}</span> | Account: <span className="text-slate-600">{player.account_id}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 text-xs font-mono">
+                        {player.ip}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono text-slate-500">
+                        {player.last_login_at}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono text-slate-500">
+                        {player.created_at}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          player.status === "active" ? "bg-emerald-100 text-emerald-800" :
+                          player.status === "suspended" ? "bg-amber-100 text-amber-800" :
+                          "bg-rose-100 text-rose-800"
+                        }`}>
+                          {player.status.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); }}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-xs font-medium transition"
+                          >
+                            Details
+                          </button>
+                          {player.status === "active" ? (
+                            <button
+                              onClick={() => handleStatusChange(player.user_id, "banned")}
+                              className="px-2 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg text-xs font-medium transition"
+                              title="Ban Player (Requires Senior+)"
+                            >
+                              Ban
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleStatusChange(player.user_id, "active")}
+                              className="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-600 rounded-lg text-xs font-medium transition"
+                              title="Activate Player (Requires Senior+)"
+                            >
+                              Activate
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* プレイヤー詳細モーダル */}
@@ -367,8 +366,8 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
                           <span className="font-mono text-xs text-slate-700">{selectedPlayer.user_id}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-slate-500">Level:</span>
-                          <span className="font-bold text-slate-800">Lv.{selectedPlayer.level}</span>
+                          <span className="text-slate-500">Last IP:</span>
+                          <span className="font-mono text-xs text-slate-700">{selectedPlayer.ip}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-500">Last Login:</span>
@@ -378,13 +377,16 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
                     </div>
                   </div>
 
-                  {/* ステータス変更・BAN操作 */}
+                  {/* ステータス変更・BAN操作 (シニアスタッフ以上) */}
                   <div className="bg-rose-50/50 p-4 rounded-xl border border-rose-200">
-                    <div className="text-xs font-semibold text-rose-800 uppercase">Moderation Actions</div>
+                    <div className="text-xs font-semibold text-rose-800 uppercase flex justify-between items-center">
+                      <span>Moderation Actions (Requires Senior Staff or Root)</span>
+                      <span className="text-slate-500 font-normal">Your Role: {myRole}</span>
+                    </div>
                     <p className="text-xs text-slate-600 mt-1">
-                      Change player moderation status or apply temporary/permanent bans.
+                      Change player moderation status. Normal practice uses soft status changes (Ban / Suspend).
                     </p>
-                    <div className="mt-4 flex items-center gap-3">
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
                       <button
                         onClick={() => handleStatusChange(selectedPlayer.user_id, "active")}
                         className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
@@ -416,78 +418,64 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
                         Ban (Permanent)
                       </button>
                     </div>
+
+                    {/* ハードデリート（法的トラブル・ユーザーからの削除要請時の非常用・Rootのみ） */}
+                    <div className="mt-6 pt-4 border-t border-rose-200 flex justify-between items-center">
+                      <div>
+                        <div className="text-xs font-bold text-rose-900">Danger Zone: Hard Deletion</div>
+                        <div className="text-[11px] text-rose-700">Permanent physical deletion from DB (for legal requests or user data removal). Root only.</div>
+                      </div>
+                      {!showDeleteConfirm ? (
+                        <button
+                          onClick={() => setShowDeleteConfirm(true)}
+                          className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-medium transition"
+                        >
+                          Hard Delete...
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleHardDelete(selectedPlayer.user_id)}
+                            className="px-3 py-1.5 bg-rose-900 hover:bg-black text-white rounded-lg text-xs font-bold transition animate-pulse"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            onClick={() => setShowDeleteConfirm(false)}
+                            className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
 
               {activeTab === "inventory" && (
                 <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <div className="text-sm font-semibold text-slate-700">Equipped & Stored Items</div>
-                    <button onClick={() => showToast("Mock: Grant Item dialog opened")} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition">
-                      + Grant Item
-                    </button>
-                  </div>
-                  <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase border-b border-slate-200">
-                        <tr>
-                          <th className="py-2.5 px-4">Item Name</th>
-                          <th className="py-2.5 px-4">Category</th>
-                          <th className="py-2.5 px-4 text-center">Quantity / Level</th>
-                          <th className="py-2.5 px-4 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        <tr>
-                          <td className="py-3 px-4 font-medium text-slate-800">Excalibur (Weapon)</td>
-                          <td className="py-3 px-4 text-xs text-slate-500">Weapon</td>
-                          <td className="py-3 px-4 text-center font-mono">Lv.10 (Qty: 1)</td>
-                          <td className="py-3 px-4 text-right">
-                            <button onClick={() => showToast("Mock: Item removed")} className="text-xs text-rose-600 hover:underline">Revoke</button>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-3 px-4 font-medium text-slate-800">Health Potion (Consumable)</td>
-                          <td className="py-3 px-4 text-xs text-slate-500">Consumable</td>
-                          <td className="py-3 px-4 text-center font-mono">Qty: 48</td>
-                          <td className="py-3 px-4 text-right">
-                            <button onClick={() => showToast("Mock: Item removed")} className="text-xs text-rose-600 hover:underline">Revoke</button>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-3 px-4 font-medium text-slate-800">Mithril Ore (Material)</td>
-                          <td className="py-3 px-4 text-xs text-slate-500">Material</td>
-                          <td className="py-3 px-4 text-center font-mono">Qty: 125</td>
-                          <td className="py-3 px-4 text-right">
-                            <button onClick={() => showToast("Mock: Item removed")} className="text-xs text-rose-600 hover:underline">Revoke</button>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                  <div className="text-sm font-semibold text-slate-700">Equipped & Stored Items (Database Connected)</div>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden p-6 text-center text-slate-500 text-xs">
+                    Inventory and item management for this player will be populated from DB repositories.
                   </div>
                 </div>
               )}
 
               {activeTab === "economy" && (
                 <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <div className="text-sm font-semibold text-slate-700">Virtual Currency Balances</div>
-                    <button onClick={() => showToast("Mock: Adjust Currency dialog opened")} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition">
-                      + Adjust Currency
-                    </button>
-                  </div>
+                  <div className="text-sm font-semibold text-slate-700">Virtual Currency Balances</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-200 flex justify-between items-center">
                       <div>
-                        <div className="text-xs font-semibold text-amber-800 uppercase">Gold (In-game Currency)</div>
+                        <div className="text-xs font-semibold text-amber-800 uppercase">Gold</div>
                         <div className="text-2xl font-bold text-amber-900 mt-1 font-mono">{selectedPlayer.gold.toLocaleString()} G</div>
                       </div>
                       <span className="text-2xl">🪙</span>
                     </div>
                     <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-200 flex justify-between items-center">
                       <div>
-                        <div className="text-xs font-semibold text-purple-800 uppercase">Gems (Paid Currency)</div>
+                        <div className="text-xs font-semibold text-purple-800 uppercase">Gems</div>
                         <div className="text-2xl font-bold text-purple-900 mt-1 font-mono">{selectedPlayer.gems.toLocaleString()} Gems</div>
                       </div>
                       <span className="text-2xl">💎</span>
@@ -498,18 +486,11 @@ export function PlayersView({ dict, titleName }: { dict: Dict; titleName: string
 
               {activeTab === "userdata" && (
                 <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <div className="text-sm font-semibold text-slate-700">Player Custom KV Data (User Data)</div>
-                    <button onClick={() => showToast("Mock: Add KV Key dialog opened")} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition">
-                      + Add Key
-                    </button>
-                  </div>
+                  <div className="text-sm font-semibold text-slate-700">Player Custom KV Data (User Data)</div>
                   <div className="bg-slate-900 text-emerald-400 p-4 rounded-xl font-mono text-xs overflow-x-auto shadow-inner">
                     <pre>{JSON.stringify({
                       tutorial_completed: true,
-                      last_checkpoint: "stage_3_boss",
-                      settings: { bgm_volume: 0.8, sfx_volume: 1.0 },
-                      unlocked_achievements: ["first_win", "collector_1", "boss_slayer"]
+                      last_checkpoint: "stage_1",
                     }, null, 2)}</pre>
                   </div>
                 </div>

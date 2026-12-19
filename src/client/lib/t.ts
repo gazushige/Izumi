@@ -109,6 +109,8 @@ export const t = {
     noEditPermission: "No edit permission",
     menu_schedule: "Schedule Management",
     menu_assets: "Assets Management",
+    menu_versioning: "Versioning",
+    menu_level: "Level Design",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -219,5 +221,7 @@ export const t = {
     noEditPermission: "編集権限なし",
     menu_schedule: "スケジュール管理",
     menu_assets: "アセット管理",
+    menu_versioning: "バージョン管理",
+    menu_level: "レベルデザイン",
   },
 };

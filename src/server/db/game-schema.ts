@@ -212,7 +212,7 @@ export const levelTableRows = sqliteTable(
 
 /**
  * 4. アイテム定義テーブル (Item Definitions / カタログ・マスタ)
- * - item_type: "Weapon" | "Consumable" | "Material" | "Currency" | "Character" (挙動を決める種別)
+ * - item_type: "Equipment" | "Consumable" | "Material" | "Currency" | "Character" | "miscellaneous" (挙動を決める種別)
  *   Currency はゴールド等のゲーム内通貨 (課金通貨 virtual_currencies とは別物)
  * - category / tags: 表示・検索用の自由分類 (挙動には使わない)
  * - attributes: 種別固有の属性 JSON (item_type ごとの判別付き union でアプリ層検証)
@@ -226,11 +226,11 @@ export const itemDefinitions = sqliteTable(
     itemId: text("item_id").notNull(), // inventories.item_id が参照する業務キー (title 内で一意)
     name: text("name").notNull(),
     description: text("description").notNull(),
+    iconUrl: text("icon_url"),
     itemType: text("item_type").notNull(),
     category: text("category"),
     tags: text("tags").default("[]").notNull(), // JSON: string[]
     rarity: integer("rarity"),
-    stackable: integer("stackable", { mode: "boolean" }).notNull(),
     maxStack: integer("max_stack"), // NULL は上限なし
     attributes: text("attributes"), // JSON
     levelTableId: text("level_table_id").references(() => levelTables.id, {

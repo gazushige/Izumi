@@ -10,7 +10,7 @@ const PLACEHOLDER: GameTitle = {
   id: "default", name: "Loading...", environment: "Development",
   activePlayersToday: 0, totalRegisteredPlayers: 0, activeEndpoints: 0,
   serverStatus: "Normal", masterVersion: "1.0.0", dbUsage: "0 MB",
-  apiKeys: [],
+  apiKeys: [], dateResetHourUtc: 0,
 };
 
 // API を呼び出す。失敗時は理由をログに出して null を返す
