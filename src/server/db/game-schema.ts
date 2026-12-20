@@ -634,7 +634,11 @@ export const dagGraphs = sqliteTable(
     titleId: text("title_id").notNull(),
     graphKey: text("graph_key").notNull(),
     name: text("name").notNull(),
+    description: text("description"),
+    tags: text("tags").default("[]").notNull(), // JSON: string[]
+    metadata: text("metadata"), // JSON
     version: integer("version").default(1).notNull(),
+    createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
   (table) => [

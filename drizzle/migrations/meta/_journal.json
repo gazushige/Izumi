@@ -50,6 +50,13 @@
       "when": 1797743874568,
       "tag": "0006_lean_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797756675717,
+      "tag": "0007_equal_maestro",
+      "breakpoints": true
     }
   ]
 }

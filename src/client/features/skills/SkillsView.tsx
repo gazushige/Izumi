@@ -1,13 +1,8 @@
-// サイドメニュー「スキル登録」画面 (Mockを使ったUIの見た目だけの実装)
-// 3つのタブ: skills (スキル本体), effects (スキルの効果), trees (スキルツリーの構造マスター)
-// 主役を「DAGとノード（ツリー構造）」に据え、キャンバス上のスロット（ノード）に対してスキルパレットから
-// アイコンをドラッグ＆ドロップでリンクさせる。DAGエディタの操作感は dagitty (https://dagitty.net) の
-// 「キャンバス上にノードを配置し、ドラッグで動かし、矢印で関係を結ぶ」発想を参考にした独自実装（コード流用なし）。
-import { useRef, useState } from "react";
+import { useState, useEffect } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Dict } from "../../types";
 
-interface SkillMockItem {
+interface SkillItem {
   id: string;
   skillKey: string;
   name: string;
@@ -21,83 +16,55 @@ interface SkillMockItem {
   icon: string;
 }
 
-interface EffectMockItem {
+interface EffectItem {
   id: string;
   effectKey: string;
   name: string;
   effectType: "Damage" | "Heal" | "Buff" | "Debuff" | "Utility";
   description: string;
   parameters: string;
+  tags: string[];
 }
 
 interface TreeMockNode {
   nodeKey: string;
   name: string;
-  skillKey: string | null; // リンクされたスキル（未割り当てなら null）
-  icon: string; // ノード自身のアイコン（未割り当て時はプレースホルダー）
-  x: number; // キャンバス上のX座標（px, ノード中心）
-  y: number; // キャンバス上のY座標（px, ノード中心）
+  skillKey: string | null;
+  icon: string;
+  x: number;
+  y: number;
   unlockCostPoints: number;
-  parentKeys: string[]; // AND条件の親ノードキー一覧（すべての親が前提）
+  parentKeys: string[];
 }
 
-interface TreeMockItem {
+interface TreeItem {
   id: string;
   graphKey: string;
   name: string;
   description: string;
+  tags: string[];
+  version: number;
   nodes: TreeMockNode[];
 }
 
-export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
-  const [activeTab, setActiveTab] = useState<"skills" | "effects" | "trees">("trees"); // ツリーをデフォルトの最優先タブに
+export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
+  const [activeTab, setActiveTab] = useState<"skills" | "effects" | "trees">("trees");
 
-  // モックデータ: skills (リンクされる側のマスタ)
-  const [skillsList, setSkillsList] = useState<SkillMockItem[]>([
-    { id: "sk_1", skillKey: "root_magus", name: "魔術師の源流", skillType: "Ultimate", element: "Light", mpCost: 0, cooldownSeconds: 0, description: "起源の魔法。", effectKey: "eff_atk_buff", levelTableKey: "skill.root", icon: "🌌" },
-    { id: "sk_2", skillKey: "fire_1", name: "ファイアボルト I", skillType: "Active", element: "Fire", mpCost: 10, cooldownSeconds: 2, description: "初級炎魔法。", effectKey: "eff_burn_damage", levelTableKey: "skill.fire1", icon: "🔥" },
-    { id: "sk_3", skillKey: "fire_2", name: "ファイアボルト II", skillType: "Active", element: "Fire", mpCost: 18, cooldownSeconds: 3, description: "中級炎魔法。", effectKey: "eff_burn_damage", levelTableKey: "skill.fire2", icon: "🔥" },
-    { id: "sk_4", skillKey: "flame_strike", name: "フレイムストライク", skillType: "Active", element: "Fire", mpCost: 35, cooldownSeconds: 6, description: "爆発魔法。", effectKey: "eff_burn_damage", levelTableKey: "skill.strike", icon: "💥" },
-    { id: "sk_5", skillKey: "magic_shield", name: "マジックシールド", skillType: "Buff", element: "Water", mpCost: 15, cooldownSeconds: 10, description: "物理・魔法障壁。", effectKey: "eff_hp_heal", levelTableKey: "skill.shield", icon: "🛡️" },
-    { id: "sk_6", skillKey: "mana_flow", name: "マナフロー", skillType: "Passive", element: "Light", mpCost: 0, cooldownSeconds: 0, description: "MP回復バフ。", effectKey: "eff_atk_buff", levelTableKey: "skill.flow", icon: "🌊" },
-    { id: "sk_7", skillKey: "ultimate_fusion", name: "アルカナ・フュージョン", skillType: "Ultimate", element: "Lightning", mpCost: 60, cooldownSeconds: 20, description: "全AND合流究極魔法。", effectKey: "eff_hp_heal", levelTableKey: "skill.fusion", icon: "✨" },
-  ]);
+  const [skillsList, setSkillsList] = useState<SkillItem[]>([]);
+  const [effectsList, setEffectsList] = useState<EffectItem[]>([]);
+  const [treesList, setTreesList] = useState<TreeItem[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  // モックデータ: effects
-  const [effectsList, setEffectsList] = useState<EffectMockItem[]>([
-    { id: "eff_1", effectKey: "eff_burn_damage", name: "火傷効果", effectType: "Damage", description: "炎ダメージ。", parameters: '{"dmg": 50}' },
-    { id: "eff_2", effectKey: "eff_hp_heal", name: "HP回復", effectType: "Heal", description: "回復。", parameters: '{"heal": 100}' },
-    { id: "eff_3", effectKey: "eff_atk_buff", name: "バフ", effectType: "Buff", description: "強化。", parameters: '{"rate": 1.2}' },
-  ]);
+  // タグフィルター用状態
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string>("all");
 
-  // モックデータ: trees (DAGノードが主役の星盤構造)
-  const [treesList, setTreesList] = useState<TreeMockItem[]>([
-    {
-      id: "tree_1",
-      graphKey: "magus_constellation_v1",
-      name: "魔術師の星盤ツリー (DAG構造メイン)",
-      description: "スロットノードをキャンバス上に自由に配置・結線し、スキルをD&Dでリンクさせるツリー構造マスター。",
-      nodes: [
-        { nodeKey: "n_root", name: "Root スロット", skillKey: "root_magus", icon: "🌌", x: 400, y: 50, unlockCostPoints: 1, parentKeys: [] },
-        { nodeKey: "n_f1", name: "左翼スロット A", skillKey: "fire_1", icon: "🔥", x: 200, y: 160, unlockCostPoints: 2, parentKeys: ["n_root"] },
-        { nodeKey: "n_shield", name: "中央スロット B", skillKey: "magic_shield", icon: "🛡️", x: 400, y: 160, unlockCostPoints: 2, parentKeys: ["n_root"] },
-        { nodeKey: "n_flow", name: "右翼スロット C", skillKey: "mana_flow", icon: "🌊", x: 600, y: 160, unlockCostPoints: 2, parentKeys: ["n_root"] },
-        { nodeKey: "n_f2", name: "発展スロット A-2", skillKey: "fire_2", icon: "🔥", x: 200, y: 280, unlockCostPoints: 3, parentKeys: ["n_f1"] },
-        { nodeKey: "n_strike", name: "奥地スロット A-3", skillKey: "flame_strike", icon: "💥", x: 200, y: 400, unlockCostPoints: 4, parentKeys: ["n_f2"] },
-        // AND合流ノード: n_strike と n_shield の両方を前提(AND)とする
-        { nodeKey: "n_fusion", name: "究極合流スロット (AND)", skillKey: "ultimate_fusion", icon: "✨", x: 400, y: 400, unlockCostPoints: 5, parentKeys: ["n_strike", "n_shield"] },
-      ],
-    },
-  ]);
-
-  // モーダル管理
-  const [selectedSkill, setSelectedSkill] = useState<SkillMockItem | null>(null);
+  const [selectedSkill, setSelectedSkill] = useState<SkillItem | null>(null);
   const [isAddingSkill, setIsAddingSkill] = useState(false);
 
-  const [selectedEffect, setSelectedEffect] = useState<EffectMockItem | null>(null);
+  const [selectedEffect, setSelectedEffect] = useState<EffectItem | null>(null);
   const [isAddingEffect, setIsAddingEffect] = useState(false);
 
-  const [editingTreeId, setEditingTreeId] = useState<string | null>("tree_1");
+  const [editingTree, setEditingTree] = useState<TreeItem | null>(null);
   const [isAddingTree, setIsAddingTree] = useState(false);
 
   const [notification, setNotification] = useState<string | null>(null);
@@ -106,10 +73,45 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
     setTimeout(() => setNotification(null), 3000);
   };
 
-  const editingTree = treesList.find((t) => t.id === editingTreeId) ?? treesList[0] ?? null;
+  // サーバーからのデータフェッチ
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [skRes, efRes, trRes] = await Promise.all([
+        fetch(`/api/admin/skills/skills/${titleId}`).then((r) => r.json()),
+        fetch(`/api/admin/skills/effects/${titleId}`).then((r) => r.json()),
+        fetch(`/api/admin/skills/trees/${titleId}`).then((r) => r.json()),
+      ]);
+
+      if (skRes.success) setSkillsList(skRes.skills);
+      if (efRes.success) setEffectsList(efRes.effects);
+      if (trRes.success) setTreesList(trRes.trees);
+    } catch (e) {
+      console.error("Failed to load skills domain data:", e);
+      showToast("データの取得に失敗しました。");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (titleId) {
+      fetchData();
+    }
+  }, [titleId]);
+
+  // すべてのツリーから一意のタグ一覧を抽出
+  const allAvailableTags = Array.from(
+    new Set(treesList.flatMap((t) => t.tags || []))
+  );
+
+  const filteredTreesList = treesList.filter((t) => {
+    if (selectedTagFilter === "all") return true;
+    return t.tags && t.tags.includes(selectedTagFilter);
+  });
 
   return (
-    <div className="space-y-6 max-w-[1600px] mx-auto pb-12">
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {notification && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-600 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center space-x-2 animate-bounce">
           <span>✨</span>
@@ -121,13 +123,13 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
           <div className="flex items-center space-x-2 text-indigo-600 font-medium text-sm mb-1">
-            <span>🌌 DAG & Slot Canvas Designer (dagitty-inspired)</span>
+            <span>🌌 Real DB Backend (game-schema.ts)</span>
             <span>/</span>
             <span className="text-slate-500">{titleName}</span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900">スキルツリー (DAG) & スキル管理</h1>
           <p className="text-slate-500 text-sm mt-1">
-            主役はDAG構造（ノードスロット）。左パレットからスキルをキャンバス上のノードへドラッグ＆ドロップしてリンクします。
+            DB連携型スキルツリー・エフェクト・スキルマスターの管理。
           </p>
         </div>
 
@@ -186,49 +188,120 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
         </div>
       </div>
 
-      {/* タブ1: trees (DAGキャンバス編集画面: dagitty発想のノード配置 + D&Dリンク) */}
-      {activeTab === "trees" && (
-        <div className="space-y-4">
-          <div className="bg-indigo-50 border border-indigo-200 p-4 rounded-xl text-indigo-900 text-xs flex items-center justify-between">
-            <span>✨ 左のスキルパレットからスキルをドラッグし、キャンバス上のノード（スロット）へドロップしてリンクします。ノードはドラッグで移動でき、線は親(AND)関係から自動描画されます。</span>
-            <span className="font-bold shrink-0 ml-4">DAG Structure Priority</span>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {treesList.map((tree) => (
-              <button
-                key={tree.id}
-                onClick={() => setEditingTreeId(tree.id)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
-                  editingTree?.id === tree.id
-                    ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                    : "bg-white text-slate-700 border-slate-200 hover:border-indigo-300"
-                }`}
-              >
-                {tree.name}
-              </button>
-            ))}
-          </div>
-
-          {editingTree ? (
-            <TreeDagEditor
-              key={editingTree.id}
-              tree={editingTree}
-              skillsList={skillsList}
-              onChange={(updated) => {
-                setTreesList((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-              }}
-              onNotify={showToast}
-            />
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500">
-              ツリーがありません。「+ ツリー追加」から作成してください。
-            </div>
-          )}
+      {loading && (
+        <div className="text-center py-4 text-xs text-indigo-600 animate-pulse font-medium">
+          Loading from Cloudflare D1 Database...
         </div>
       )}
 
-      {/* タブ2: skills (スキルマスタ) */}
+      {/* タブ1: trees (DAG一覧 + タグフィルター) */}
+      {activeTab === "trees" && (
+        <div className="space-y-6">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center space-x-2 text-xs font-bold text-slate-700">
+              <span>🏷️ タグフィルター:</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => setSelectedTagFilter("all")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  selectedTagFilter === "all"
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                すべて ({treesList.length})
+              </button>
+              {allAvailableTags.map((tag) => (
+                <button
+                  key={tag}
+                  onClick={() => setSelectedTagFilter(tag)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition font-mono ${
+                    selectedTagFilter === tag
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredTreesList.map((tree) => (
+              <div
+                key={tree.id}
+                className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:border-indigo-300 transition flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="bg-indigo-50 text-indigo-700 font-mono text-xs px-2.5 py-1 rounded border border-indigo-100">
+                      {tree.graphKey}
+                    </span>
+                    <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-full">
+                      v{tree.version}
+                    </span>
+                  </div>
+
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">{tree.name}</h3>
+                  <p className="text-slate-600 text-xs leading-relaxed line-clamp-3 mb-4">{tree.description}</p>
+
+                  <div className="mb-4">
+                    <span className="text-[10px] font-semibold text-slate-400 block mb-1 uppercase tracking-wider">Tags:</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {tree.tags && tree.tags.length > 0 ? (
+                        tree.tags.map((tag, idx) => (
+                          <span key={idx} className="bg-slate-100 text-slate-600 text-[10px] px-2 py-0.5 rounded-md font-mono">
+                            #{tag}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">No tags</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
+                    <span>ノード数:</span>
+                    <span className="font-bold text-slate-800">{tree.nodes.length} slots</span>
+                  </div>
+                </div>
+
+                <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
+                  <button
+                    onClick={() => setEditingTree(tree)}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center space-x-1.5"
+                  >
+                    <span>✏️ Edit DAG</span>
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!confirm(`ツリー "${tree.name}" を削除しますか？`)) return;
+                      try {
+                        const res = await fetch(`/api/admin/skills/trees/${titleId}/${tree.id}`, { method: "DELETE" }).then((r) => r.json());
+                        if (res.success) {
+                          showToast(`ツリー "${tree.name}" を削除しました。`);
+                          fetchData();
+                        } else {
+                          alert(res.error || "削除に失敗しました");
+                        }
+                      } catch {
+                        alert("通信エラーが発生しました");
+                      }
+                    }}
+                    className="px-3 py-2 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-medium rounded-xl transition"
+                  >
+                    🗑️ 削除
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* タブ2: skills */}
       {activeTab === "skills" && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -265,7 +338,7 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
                     <div>属性: <span className="font-semibold text-slate-700">{skill.element || "None"}</span></div>
                     <div>MP消費: <span className="font-semibold text-slate-700">{skill.mpCost}</span></div>
                     <div>CD: <span className="font-semibold text-slate-700">{skill.cooldownSeconds}秒</span></div>
-                    <div>テーブル: <span className="font-mono text-indigo-600">{skill.levelTableKey}</span></div>
+                    <div>テーブル: <span className="font-mono text-indigo-600">{skill.levelTableKey || "None"}</span></div>
                   </div>
 
                   <div className="text-xs text-slate-400">
@@ -281,9 +354,19 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
                     ✏️ 編集
                   </button>
                   <button
-                    onClick={() => {
-                      setSkillsList(skillsList.filter((s) => s.id !== skill.id));
-                      showToast(`スキル "${skill.name}" を削除しました。`);
+                    onClick={async () => {
+                      if (!confirm(`スキル "${skill.name}" を削除しますか？`)) return;
+                      try {
+                        const res = await fetch(`/api/admin/skills/skills/${titleId}/${skill.id}`, { method: "DELETE" }).then((r) => r.json());
+                        if (res.success) {
+                          showToast(`スキル "${skill.name}" を削除しました。`);
+                          fetchData();
+                        } else {
+                          alert(res.error || "削除に失敗しました");
+                        }
+                      } catch {
+                        alert("通信エラー");
+                      }
                     }}
                     className="px-3 py-1.5 bg-white border border-red-200 hover:bg-red-50 text-red-600 text-xs font-medium rounded-lg shadow-sm transition"
                   >
@@ -330,9 +413,19 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
                     ✏️ 編集
                   </button>
                   <button
-                    onClick={() => {
-                      setEffectsList(effectsList.filter((e) => e.id !== eff.id));
-                      showToast(`効果 "${eff.name}" を削除しました。`);
+                    onClick={async () => {
+                      if (!confirm(`効果 "${eff.name}" を削除しますか？`)) return;
+                      try {
+                        const res = await fetch(`/api/admin/skills/effects/${titleId}/${eff.id}`, { method: "DELETE" }).then((r) => r.json());
+                        if (res.success) {
+                          showToast(`効果 "${eff.name}" を削除しました。`);
+                          fetchData();
+                        } else {
+                          alert(res.error || "削除失敗");
+                        }
+                      } catch {
+                        alert("通信エラー");
+                      }
                     }}
                     className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-medium rounded-lg transition"
                   >
@@ -350,7 +443,7 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
         <SkillModal
           title="新規スキル登録"
           initialData={{
-            id: `sk_${Date.now()}`,
+            id: "",
             skillKey: "new_skill",
             name: "新しいスキル",
             skillType: "Active",
@@ -358,15 +451,25 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
             mpCost: 10,
             cooldownSeconds: 2,
             description: "スキルの説明",
-            effectKey: "eff_burn_damage",
-            levelTableKey: "skill.new",
+            effectKey: effectsList[0]?.effectKey || "eff_burn_damage",
+            levelTableKey: "",
             icon: "✨",
           }}
           onClose={() => setIsAddingSkill(false)}
-          onSave={(item) => {
-            setSkillsList([...skillsList, item]);
-            setIsAddingSkill(false);
-            showToast(`スキル "${item.name}" を追加しました。`);
+          onSave={async (item) => {
+            const res = await fetch(`/api/admin/skills/skills/${titleId}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(item),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setIsAddingSkill(false);
+              showToast(`スキル "${item.name}" を追加しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "保存に失敗しました");
+            }
           }}
         />
       )}
@@ -376,10 +479,20 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
           title="スキル編集"
           initialData={selectedSkill}
           onClose={() => setSelectedSkill(null)}
-          onSave={(updated) => {
-            setSkillsList(skillsList.map((s) => (s.id === updated.id ? updated : s)));
-            setSelectedSkill(null);
-            showToast(`スキル "${updated.name}" を更新しました。`);
+          onSave={async (updated) => {
+            const res = await fetch(`/api/admin/skills/skills/${titleId}/${updated.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(updated),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setSelectedSkill(null);
+              showToast(`スキル "${updated.name}" を更新しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "更新に失敗しました");
+            }
           }}
         />
       )}
@@ -389,18 +502,29 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
         <EffectModal
           title="新規エフェクトデータ登録"
           initialData={{
-            id: `eff_${Date.now()}`,
+            id: "",
             effectKey: "eff_custom",
             name: "カスタム効果",
             effectType: "Damage",
             description: "効果の説明",
+            tags: ["damage"],
             parameters: '{\n  "value": 10\n}',
           }}
           onClose={() => setIsAddingEffect(false)}
-          onSave={(item) => {
-            setEffectsList([...effectsList, item]);
-            setIsAddingEffect(false);
-            showToast(`効果 "${item.name}" を追加しました。`);
+          onSave={async (item) => {
+            const res = await fetch(`/api/admin/skills/effects/${titleId}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(item),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setIsAddingEffect(false);
+              showToast(`効果 "${item.name}" を追加しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "保存失敗");
+            }
           }}
         />
       )}
@@ -410,24 +534,83 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
           title="エフェクトデータ編集"
           initialData={selectedEffect}
           onClose={() => setSelectedEffect(null)}
-          onSave={(updated) => {
-            setEffectsList(effectsList.map((e) => (e.id === updated.id ? updated : e)));
-            setSelectedEffect(null);
-            showToast(`効果 "${updated.name}" を更新しました。`);
+          onSave={async (updated) => {
+            const res = await fetch(`/api/admin/skills/effects/${titleId}/${updated.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(updated),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setSelectedEffect(null);
+              showToast(`効果 "${updated.name}" を更新しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "更新失敗");
+            }
           }}
         />
       )}
 
-      {/* ツリー追加モーダル（メタ情報のみ。構造編集はキャンバスで行う） */}
+      {/* ツリー追加モーダル */}
       {isAddingTree && (
-        <AddTreeModal
-          onClose={() => setIsAddingTree(false)}
-          onSave={(item) => {
-            setTreesList((prev) => [...prev, item]);
-            setEditingTreeId(item.id);
-            setIsAddingTree(false);
-            showToast(`ツリー "${item.name}" を追加しました。`);
+        <TreeEditModal
+          title="新規スキルツリー (DAG) 登録"
+          skillsList={skillsList}
+          initialData={{
+            id: `tree_${Date.now()}`,
+            graphKey: "new_dag_tree",
+            name: "新しいDAGツリー",
+            description: "ツリーの説明",
+            tags: ["new"],
+            version: 1,
+            nodes: [
+              { nodeKey: "n_root", name: "Root スロット", skillKey: null, icon: "🌌", x: 420, y: 90, unlockCostPoints: 1, parentKeys: [] },
+            ],
           }}
+          onClose={() => setIsAddingTree(false)}
+          onSave={async (item) => {
+            const res = await fetch(`/api/admin/skills/trees/${titleId}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(item),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setIsAddingTree(false);
+              showToast(`ツリー "${item.name}" を保存しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "ツリーの保存に失敗しました");
+            }
+          }}
+          onNotify={showToast}
+        />
+      )}
+
+      {/* ツリー編集モーダル */}
+      {editingTree && (
+        <TreeEditModal
+          title="DAG編成エディタ (Database Persistence)"
+          skillsList={skillsList}
+          initialData={editingTree}
+          onClose={() => setEditingTree(null)}
+          onSave={async (updated) => {
+            const res = await fetch(`/api/admin/skills/trees/${titleId}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(updated),
+            }).then((r) => r.json());
+
+            if (res.success) {
+              setEditingTree(null);
+              showToast(`ツリー "${updated.name}" を保存しました。`);
+              fetchData();
+            } else {
+              alert(res.error || "ツリーの保存に失敗しました");
+            }
+          }}
+          onNotify={showToast}
         />
       )}
     </div>
@@ -435,8 +618,8 @@ export function SkillsView({ dict, titleName }: { dict: Dict; titleId: string; t
 }
 
 // スキル編集モーダル
-function SkillModal({ title, initialData, onClose, onSave }: { title: string; initialData: SkillMockItem; onClose: () => void; onSave: (item: SkillMockItem) => void }) {
-  const [form, setForm] = useState<SkillMockItem>(initialData);
+function SkillModal({ title, initialData, onClose, onSave }: { title: string; initialData: SkillItem; onClose: () => void; onSave: (item: SkillItem) => void }) {
+  const [form, setForm] = useState<SkillItem>(initialData);
   const availableIcons = ["🌌", "🔥", "💥", "🛡️", "🌊", "✨", "⚡", "❄️", "🌪️", "💫", "🏹", "🔮"];
 
   return (
@@ -502,7 +685,7 @@ function SkillModal({ title, initialData, onClose, onSave }: { title: string; in
               <input type="number" value={form.cooldownSeconds} onChange={(e) => setForm({ ...form, cooldownSeconds: Number(e.target.value) })} className="w-full px-3 py-2 border rounded-xl text-sm font-mono" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">効果キー</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">効果キー (effectKey)</label>
               <input type="text" value={form.effectKey} onChange={(e) => setForm({ ...form, effectKey: e.target.value })} className="w-full px-3 py-2 border rounded-xl text-sm font-mono" />
             </div>
           </div>
@@ -523,8 +706,8 @@ function SkillModal({ title, initialData, onClose, onSave }: { title: string; in
 }
 
 // 効果編集モーダル
-function EffectModal({ title, initialData, onClose, onSave }: { title: string; initialData: EffectMockItem; onClose: () => void; onSave: (item: EffectMockItem) => void }) {
-  const [form, setForm] = useState<EffectMockItem>(initialData);
+function EffectModal({ title, initialData, onClose, onSave }: { title: string; initialData: EffectItem; onClose: () => void; onSave: (item: EffectItem) => void }) {
+  const [form, setForm] = useState<EffectItem>(initialData);
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
@@ -544,15 +727,26 @@ function EffectModal({ title, initialData, onClose, onSave }: { title: string; i
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">種別</label>
-            <select value={form.effectType} onChange={(e) => setForm({ ...form, effectType: e.target.value as any })} className="w-full px-3 py-2 border rounded-xl text-sm bg-white">
-              <option value="Damage">Damage</option>
-              <option value="Heal">Heal</option>
-              <option value="Buff">Buff</option>
-              <option value="Debuff">Debuff</option>
-              <option value="Utility">Utility</option>
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">種別</label>
+              <select value={form.effectType} onChange={(e) => setForm({ ...form, effectType: e.target.value as any })} className="w-full px-3 py-2 border rounded-xl text-sm bg-white">
+                <option value="Damage">Damage</option>
+                <option value="Heal">Heal</option>
+                <option value="Buff">Buff</option>
+                <option value="Debuff">Debuff</option>
+                <option value="Utility">Utility</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">タグ (カンマ区切り)</label>
+              <input
+                type="text"
+                value={form.tags.join(", ")}
+                onChange={(e) => setForm({ ...form, tags: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+                className="w-full px-3 py-2 border rounded-xl text-sm font-mono"
+              />
+            </div>
           </div>
 
           <div>
@@ -575,94 +769,35 @@ function EffectModal({ title, initialData, onClose, onSave }: { title: string; i
   );
 }
 
-// DAG編成エディタモーダル (スロットノード主役 ＆ D&Dでスキルをリンク)
-
-function AddTreeModal({
+// DAG編成エディタモーダル
+function TreeEditModal({
+  title,
+  skillsList,
+  initialData,
   onClose,
   onSave,
-}: {
-  onClose: () => void;
-  onSave: (item: TreeMockItem) => void;
-}) {
-  const [name, setName] = useState("新しいDAGツリー");
-  const [graphKey, setGraphKey] = useState("new_dag_tree");
-  const [description, setDescription] = useState("スキルツリーのDAG構造");
-
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <h2 className="text-xl font-bold text-slate-900">新規スキルツリー(DAG)作成</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const id = `tree_${Date.now()}`;
-            onSave({
-              id,
-              graphKey,
-              name,
-              description,
-              nodes: [
-                { nodeKey: "n_root", name: "Root スロット", skillKey: null, icon: "⭐", x: 420, y: 90, unlockCostPoints: 1, parentKeys: [] },
-              ],
-            });
-          }}
-          className="p-6 space-y-4"
-        >
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">ツリー名</label>
-            <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-sm" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">graph_key</label>
-            <input type="text" required value={graphKey} onChange={(e) => setGraphKey(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-sm font-mono" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">説明</label>
-            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-sm" />
-          </div>
-          <div className="flex justify-end space-x-3 pt-3 border-t">
-            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-xl text-sm">キャンセル</button>
-            <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium">作成</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// DAG編成エディタ (dagitty発想): キャンバス上にノードを配置・ドラッグし、矢印で親子(AND)を表現。
-// 左パレットからスキルをノードへD&Dしてリンクする。スキルマスタ/エフェクトマスタ自体は触らない。
-function TreeDagEditor({
-  tree,
-  skillsList,
-  onChange,
   onNotify,
 }: {
-  tree: TreeMockItem;
-  skillsList: SkillMockItem[];
-  onChange: (tree: TreeMockItem) => void;
+  title: string;
+  skillsList: SkillItem[];
+  initialData: TreeItem;
+  onClose: () => void;
+  onSave: (item: TreeItem) => void;
   onNotify: (msg: string) => void;
 }) {
-  const [draft, setDraft] = useState<TreeMockItem>(tree);
-  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(tree.nodes[0]?.nodeKey ?? null);
+  const [draft, setDraft] = useState<TreeItem>(initialData);
+  const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(initialData.nodes[0]?.nodeKey ?? null);
   const [draggedSkillKey, setDraggedSkillKey] = useState<string | null>(null);
   const [dragNodeKey, setDragNodeKey] = useState<string | null>(null);
   const dragOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement | null>(null);
 
   const selectedNode = draft.nodes.find((n) => n.nodeKey === selectedNodeKey) ?? null;
+  const isRootSelected = selectedNode?.nodeKey === draft.nodes[0]?.nodeKey || selectedNode?.nodeKey === "n_root";
 
   const updateNodes = (nodes: TreeMockNode[]) => setDraft((d) => ({ ...d, nodes }));
   const updateNode = (nodeKey: string, patch: Partial<TreeMockNode>) => {
     setDraft((d) => ({ ...d, nodes: d.nodes.map((n) => (n.nodeKey === nodeKey ? { ...n, ...patch } : n)) }));
-  };
-
-  const commit = () => {
-    onChange(draft);
-    onNotify(`ツリー "${draft.name}" を保存しました。`);
   };
 
   const handleAddNode = () => {
@@ -673,10 +808,10 @@ function TreeDagEditor({
       name: `スロット ${n + 1}`,
       skillKey: null,
       icon: "⭐",
-      x: 120 + (n % 4) * 180,
-      y: 120 + Math.floor(n / 4) * 140,
+      x: 100 + (n % 4) * 160,
+      y: 100 + Math.floor(n / 4) * 130,
       unlockCostPoints: 1,
-      parentKeys: [],
+      parentKeys: [draft.nodes[0]?.nodeKey ?? "n_root"],
     };
     setDraft((d) => ({ ...d, nodes: [...d.nodes, node] }));
     setSelectedNodeKey(key);
@@ -684,6 +819,10 @@ function TreeDagEditor({
 
   const handleDeleteNode = (nodeKey: string) => {
     if (draft.nodes.length <= 1) return;
+    if (nodeKey === "n_root" || nodeKey === draft.nodes[0]?.nodeKey) {
+      onNotify("Rootスロットは削除できません。");
+      return;
+    }
     const nodes = draft.nodes
       .filter((n) => n.nodeKey !== nodeKey)
       .map((n) => ({ ...n, parentKeys: n.parentKeys.filter((p) => p !== nodeKey) }));
@@ -695,7 +834,6 @@ function TreeDagEditor({
     if (!draggedSkillKey) return;
     const skill = skillsList.find((s) => s.skillKey === draggedSkillKey);
     if (!skill) return;
-    // スキルはノードにリンクするだけ（DAG構造が主役）。ノード名は維持し、表示アイコンとskillKeyを紐づける。
     updateNode(nodeKey, { skillKey: skill.skillKey, icon: skill.icon });
     setDraggedSkillKey(null);
   };
@@ -719,291 +857,367 @@ function TreeDagEditor({
 
   const nodeByKey = new Map(draft.nodes.map((n) => [n.nodeKey, n]));
 
+  const wouldCauseCycle = (targetNodeKey: string, candidateParentKey: string): boolean => {
+    if (targetNodeKey === candidateParentKey) return true;
+    const visited = new Set<string>();
+    const stack = [candidateParentKey];
+    while (stack.length > 0) {
+      const curr = stack.pop()!;
+      if (curr === targetNodeKey) return true;
+      if (visited.has(curr)) continue;
+      visited.add(curr);
+      const node = nodeByKey.get(curr);
+      if (node && node.parentKeys) {
+        for (const p of node.parentKeys) {
+          stack.push(p);
+        }
+      }
+    }
+    return false;
+  };
+
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-200">
+        <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">ツリー名</label>
+            <h2 className="text-xl font-bold text-slate-900">{title}</h2>
+            <p className="text-xs text-slate-500">Cloudflare D1 DB永続化に対応したDAGツリーエディタ。</p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={onClose} className="px-4 py-2 border rounded-xl text-sm font-medium bg-white hover:bg-slate-100">
+              キャンセル
+            </button>
+            <button type="button" onClick={() => onSave(draft)} className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm">
+              ツリーをDBに保存
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white px-6 py-3 border-b border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">ツリー名 (name)</label>
             <input
               type="text"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              className="w-full px-3 py-2 border rounded-xl text-sm bg-white"
+              className="w-full px-3 py-1.5 border rounded-xl text-xs font-semibold"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">graph_key</label>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">グラフキー (graph_key)</label>
             <input
               type="text"
               value={draft.graphKey}
               onChange={(e) => setDraft({ ...draft, graphKey: e.target.value })}
-              className="w-full px-3 py-2 border rounded-xl text-sm font-mono bg-white"
+              className="w-full px-3 py-1.5 border rounded-xl text-xs font-mono"
             />
           </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={handleAddNode} className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition">
-            + ノード追加
-          </button>
-          <button type="button" onClick={commit} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-sm">
-            保存
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col xl:flex-row min-h-[680px]">
-        {/* 左: スキルパレット（D&Dソース） */}
-        <div className="xl:w-72 border-r border-slate-200 bg-slate-50 p-4 flex flex-col">
-          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">スキルパレット</h3>
-          <p className="text-[11px] text-slate-500 mb-3">スキルをドラッグして、右のDAGノードにドロップするとリンクされます。</p>
-          <div className="space-y-2 overflow-y-auto flex-1 pr-1">
-            {skillsList.map((skill) => (
-              <div
-                key={skill.id}
-                draggable
-                onDragStart={() => setDraggedSkillKey(skill.skillKey)}
-                onDragEnd={() => setDraggedSkillKey(null)}
-                className="bg-white border border-slate-200 hover:border-indigo-400 hover:shadow-sm p-2.5 rounded-xl cursor-grab active:cursor-grabbing flex items-center gap-3 transition"
-                title={`${skill.name} (${skill.skillKey}) をノードへドロップ`}
-              >
-                <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-xl shrink-0">
-                  {skill.icon}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-slate-900 truncate">{skill.name}</div>
-                  <div className="text-[10px] font-mono text-slate-400 truncate">{skill.skillKey}</div>
-                </div>
-                <span className="text-indigo-400 text-sm">⠿</span>
-              </div>
-            ))}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">タグ (tags)</label>
+            <input
+              type="text"
+              value={draft.tags.join(", ")}
+              onChange={(e) => setDraft({ ...draft, tags: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
+              className="w-full px-3 py-1.5 border rounded-xl text-xs font-mono"
+            />
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-200 text-[10px] text-slate-500 space-y-1">
-            <div><span className="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1" />通常ノード</div>
-            <div><span className="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1" />AND合流ノード（親が2つ以上）</div>
-          </div>
-        </div>
-
-        {/* 中央: DAGキャンバス */}
-        <div className="flex-1 min-w-0 p-4 bg-slate-100/60">
-          <div
-            ref={canvasRef}
-            className="relative w-full h-[640px] rounded-2xl overflow-hidden border border-slate-300 shadow-inner bg-[#fbfbfd]"
-            style={{
-              backgroundImage: "radial-gradient(circle at 1px 1px, #d7dbe7 1px, transparent 0)",
-              backgroundSize: "28px 28px",
-            }}
-            onPointerMove={handleCanvasPointerMove}
-            onPointerUp={() => setDragNodeKey(null)}
-            onPointerLeave={() => setDragNodeKey(null)}
-          >
-            <div className="absolute top-3 left-3 z-20 text-[11px] font-semibold text-slate-500 bg-white/80 backdrop-blur px-2.5 py-1.5 rounded-lg border border-slate-200">
-              DAG canvas: ノードをドラッグで移動 / スキルをドロップでリンク
+          <div className="flex items-end gap-3">
+            <div className="flex-1">
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">バージョン (version)</label>
+              <input
+                type="number"
+                value={draft.version}
+                onChange={(e) => setDraft({ ...draft, version: Number(e.target.value) })}
+                className="w-full px-3 py-1.5 border rounded-xl text-xs font-mono"
+              />
             </div>
+            <button
+              type="button"
+              onClick={handleAddNode}
+              className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition shrink-0"
+            >
+              + ノード追加
+            </button>
+          </div>
+        </div>
+        <div className="px-6 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+          <span className="font-bold text-slate-700 mr-2">description:</span>
+          <input
+            type="text"
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            className="w-3/4 px-3 py-1 border rounded-lg text-xs bg-white inline-block ml-1"
+          />
+        </div>
 
-            {/* エッジ（親 -> 子）。AND前提なので親は複数可。 */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
-              <defs>
-                <marker id="dag-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-                  <path d="M0,0 L0,6 L9,3 z" fill="#64748b" />
-                </marker>
-                <marker id="dag-arrow-and" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-                  <path d="M0,0 L0,6 L9,3 z" fill="#d97706" />
-                </marker>
-              </defs>
-              {draft.nodes.flatMap((node) => {
-                const isAnd = node.parentKeys.length > 1;
-                return node.parentKeys.map((parentKey) => {
-                  const parent = nodeByKey.get(parentKey);
-                  if (!parent) return null;
-                  // ノード中心から中心へ線を引き、ノード矩形の手前で止める
-                  const dx = node.x - parent.x;
-                  const dy = node.y - parent.y;
-                  const len = Math.hypot(dx, dy) || 1;
-                  const ux = dx / len;
-                  const uy = dy / len;
-                  const pad = 36; // ノード半径+余白
-                  const x1 = parent.x + ux * pad;
-                  const y1 = parent.y + uy * pad;
-                  const x2 = node.x - ux * pad;
-                  const y2 = node.y - uy * pad;
-                  return (
-                    <line
-                      key={`${parentKey}->${node.nodeKey}`}
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={isAnd ? "#d97706" : "#64748b"}
-                      strokeWidth={isAnd ? 2.5 : 2}
-                      markerEnd={isAnd ? "url(#dag-arrow-and)" : "url(#dag-arrow)"}
-                      opacity={0.9}
-                    />
-                  );
-                });
-              })}
-            </svg>
-
-            {/* ノード */}
-            {draft.nodes.map((node) => {
-              const linkedSkill = skillsList.find((s) => s.skillKey === node.skillKey);
-              const isAndMerge = node.parentKeys.length > 1;
-              const selected = selectedNodeKey === node.nodeKey;
-              return (
+        <div className="flex-1 flex overflow-hidden">
+          <div className="w-72 border-r border-slate-200 bg-slate-50 p-4 flex flex-col">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">スキルパレット</h3>
+            <p className="text-[11px] text-slate-500 mb-3">スキルをドラッグして中央のDAGノードへドロップ。</p>
+            <div className="space-y-2 overflow-y-auto flex-1 pr-1">
+              {skillsList.map((skill) => (
                 <div
-                  key={node.nodeKey}
-                  style={{ left: node.x, top: node.y }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
-                  onPointerDown={(e) => handleNodePointerDown(e, node)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    handleDropSkill(node.nodeKey);
-                  }}
-                  onClick={() => setSelectedNodeKey(node.nodeKey)}
+                  key={skill.id}
+                  draggable
+                  onDragStart={() => setDraggedSkillKey(skill.skillKey)}
+                  onDragEnd={() => setDraggedSkillKey(null)}
+                  className="bg-white border border-slate-200 hover:border-indigo-400 hover:shadow-sm p-2.5 rounded-xl cursor-grab active:cursor-grabbing flex items-center gap-3 transition"
                 >
+                  <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-xl shrink-0">
+                    {skill.icon}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-900 truncate">{skill.name}</div>
+                    <div className="text-[10px] font-mono text-slate-400 truncate">{skill.skillKey}</div>
+                  </div>
+                  <span className="text-indigo-400 text-sm">⠿</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 min-w-0 p-4 bg-slate-100/60 flex flex-col">
+            <div
+              ref={canvasRef}
+              className="relative flex-1 w-full rounded-2xl overflow-hidden border border-slate-300 shadow-inner bg-[#fbfbfd] min-h-[520px]"
+              style={{
+                backgroundImage: "radial-gradient(circle at 1px 1px, #d7dbe7 1px, transparent 0)",
+                backgroundSize: "28px 28px",
+              }}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={() => setDragNodeKey(null)}
+              onPointerLeave={() => setDragNodeKey(null)}
+            >
+              <div className="absolute top-3 left-3 z-20 text-[11px] font-semibold text-slate-500 bg-white/80 backdrop-blur px-2.5 py-1.5 rounded-lg border border-slate-200">
+                DAG canvas: ドラッグで移動 / ドロップでスキルリンク
+              </div>
+
+              <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
+                <defs>
+                  <marker id="dag-db-arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                    <path d="M0,0 L0,6 L9,3 z" fill="#64748b" />
+                  </marker>
+                  <marker id="dag-db-arrow-and" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                    <path d="M0,0 L0,6 L9,3 z" fill="#d97706" />
+                  </marker>
+                </defs>
+                {draft.nodes.flatMap((node) => {
+                  const isAnd = node.parentKeys.length > 1;
+                  return node.parentKeys.map((parentKey) => {
+                    const parent = nodeByKey.get(parentKey);
+                    if (!parent) return null;
+                    const dx = node.x - parent.x;
+                    const dy = node.y - parent.y;
+                    const len = Math.hypot(dx, dy) || 1;
+                    const ux = dx / len;
+                    const uy = dy / len;
+                    const pad = 36;
+                    const x1 = parent.x + ux * pad;
+                    const y1 = parent.y + uy * pad;
+                    const x2 = node.x - ux * pad;
+                    const y2 = node.y - uy * pad;
+                    return (
+                      <line
+                        key={`${parentKey}->${node.nodeKey}`}
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke={isAnd ? "#d97706" : "#64748b"}
+                        strokeWidth={isAnd ? 2.5 : 2}
+                        markerEnd={isAnd ? "url(#dag-db-arrow-and)" : "url(#dag-db-arrow)"}
+                        opacity={0.9}
+                      />
+                    );
+                  });
+                })}
+              </svg>
+
+              {draft.nodes.map((node) => {
+                const linkedSkill = skillsList.find((s) => s.skillKey === node.skillKey);
+                const isAndMerge = node.parentKeys.length > 1;
+                const isRoot = node.nodeKey === draft.nodes[0]?.nodeKey || node.nodeKey === "n_root";
+                const selected = selectedNodeKey === node.nodeKey;
+                return (
                   <div
-                    className={`w-[68px] h-[68px] rounded-xl border-2 flex items-center justify-center text-3xl shadow-md cursor-grab active:cursor-grabbing select-none transition relative ${
-                      selected
-                        ? "ring-4 ring-indigo-300 border-indigo-600 bg-white"
-                        : isAndMerge
-                          ? "border-amber-500 bg-amber-50"
-                          : "border-slate-400 bg-white hover:border-indigo-400"
-                    }`}
-                    title={linkedSkill ? `${linkedSkill.name} (${linkedSkill.skillKey})` : "未リンクスロット（ここにスキルをD&D）"}
+                    key={node.nodeKey}
+                    style={{ left: node.x, top: node.y }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
+                    onPointerDown={(e) => handleNodePointerDown(e, node)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropSkill(node.nodeKey);
+                    }}
+                    onClick={() => setSelectedNodeKey(node.nodeKey)}
                   >
-                    {linkedSkill ? linkedSkill.icon : <span className="text-slate-300 text-2xl">＋</span>}
-                    {isAndMerge && (
-                      <span className="absolute -top-2 -right-2 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow">
-                        AND
-                      </span>
+                    <div
+                      className={`w-[68px] h-[68px] rounded-xl border-2 flex items-center justify-center text-3xl shadow-md cursor-grab active:cursor-grabbing select-none transition relative ${
+                        selected
+                          ? "ring-4 ring-indigo-300 border-indigo-600 bg-white"
+                          : isRoot
+                            ? "border-emerald-500 bg-emerald-50"
+                            : isAndMerge
+                              ? "border-amber-500 bg-amber-50"
+                              : "border-slate-400 bg-white hover:border-indigo-400"
+                      }`}
+                    >
+                      {linkedSkill ? linkedSkill.icon : <span className="text-slate-300 text-2xl">＋</span>}
+                      {isRoot && (
+                        <span className="absolute -top-2 -right-2 bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow">
+                          ROOT
+                        </span>
+                      )}
+                      {!isRoot && isAndMerge && (
+                        <span className="absolute -top-2 -right-2 bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow">
+                          AND
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 text-center">
+                      <div className={`text-[10px] font-semibold max-w-[96px] truncate ${selected ? "text-indigo-700" : "text-slate-700"}`}>
+                        {node.name}
+                      </div>
+                      <div className="text-[9px] text-slate-400 font-mono max-w-[96px] truncate">
+                        {linkedSkill ? linkedSkill.skillKey : "unlinked"}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="w-80 border-l border-slate-200 bg-white p-4 overflow-y-auto">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">ノード詳細</h3>
+            {selectedNode ? (
+              <div className="space-y-4">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <div className="text-[10px] text-slate-500 font-mono">{selectedNode.nodeKey}</div>
+                    {isRootSelected && (
+                      <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded">Rootスロット</span>
                     )}
                   </div>
-                  <div className="mt-1 text-center">
-                    <div className={`text-[10px] font-semibold max-w-[96px] truncate ${selected ? "text-indigo-700" : "text-slate-700"}`}>
-                      {node.name}
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-2xl">
+                      {(skillsList.find((s) => s.skillKey === selectedNode.skillKey)?.icon) ?? selectedNode.icon}
                     </div>
-                    <div className="text-[9px] text-slate-400 font-mono max-w-[96px] truncate">
-                      {linkedSkill ? linkedSkill.skillKey : "unlinked"}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-slate-500 mt-2">
-            ※ dagittyの「ノードをキャンバスに配置して矢印で結ぶ」操作感を参考にしたUIです（実装・コードは本プロジェクト独自）。
-          </p>
-        </div>
-
-        {/* 右: ノード詳細 */}
-        <div className="xl:w-80 border-l border-slate-200 bg-white p-4">
-          <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">ノード詳細</h3>
-          {selectedNode ? (
-            <div className="space-y-4">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                <div className="text-[10px] text-slate-500 font-mono mb-1">{selectedNode.nodeKey}</div>
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-2xl">
-                    {(skillsList.find((s) => s.skillKey === selectedNode.skillKey)?.icon) ?? selectedNode.icon}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 truncate">{selectedNode.name}</div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {selectedNode.skillKey ? `linked: ${selectedNode.skillKey}` : "スキル未リンク"}
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 truncate">{selectedNode.name}</div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {selectedNode.skillKey ? `linked: ${selectedNode.skillKey}` : "スキル未リンク"}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">スロット名</label>
-                <input
-                  type="text"
-                  value={selectedNode.name}
-                  onChange={(e) => updateNode(selectedNode.nodeKey, { name: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-xl text-sm"
-                />
-              </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">スロット名</label>
+                  <input
+                    type="text"
+                    value={selectedNode.name}
+                    onChange={(e) => updateNode(selectedNode.nodeKey, { name: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-xl text-sm"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">解放コスト (pt)</label>
-                <input
-                  type="number"
-                  value={selectedNode.unlockCostPoints}
-                  onChange={(e) => updateNode(selectedNode.nodeKey, { unlockCostPoints: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border rounded-xl text-sm font-mono"
-                />
-              </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">解放コスト (pt)</label>
+                  <input
+                    type="number"
+                    value={selectedNode.unlockCostPoints}
+                    onChange={(e) => updateNode(selectedNode.nodeKey, { unlockCostPoints: Number(e.target.value) })}
+                    className="w-full px-3 py-2 border rounded-xl text-sm font-mono"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">リンク中スキル</label>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 px-3 py-2 border rounded-xl text-sm bg-slate-50 text-slate-700 truncate">
-                    {selectedNode.skillKey
-                      ? (() => {
-                          const s = skillsList.find((x) => x.skillKey === selectedNode.skillKey);
-                          return s ? `${s.icon} ${s.name}` : selectedNode.skillKey;
-                        })()
-                      : "（未リンク）"}
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">リンク中スキル</label>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 px-3 py-2 border rounded-xl text-sm bg-slate-50 text-slate-700 truncate">
+                      {selectedNode.skillKey
+                        ? (() => {
+                            const s = skillsList.find((x) => x.skillKey === selectedNode.skillKey);
+                            return s ? `${s.icon} ${s.name}` : selectedNode.skillKey;
+                          })()
+                        : "（未リンク）"}
+                    </div>
+                    {selectedNode.skillKey && (
+                      <button
+                        type="button"
+                        onClick={() => updateNode(selectedNode.nodeKey, { skillKey: null, icon: "⭐" })}
+                        className="px-3 py-2 text-xs border border-slate-300 rounded-xl hover:bg-slate-50"
+                      >
+                        外す
+                      </button>
+                    )}
                   </div>
-                  {selectedNode.skillKey && (
-                    <button
-                      type="button"
-                      onClick={() => updateNode(selectedNode.nodeKey, { skillKey: null, icon: "⭐" })}
-                      className="px-3 py-2 text-xs border border-slate-300 rounded-xl hover:bg-slate-50"
-                    >
-                      外す
-                    </button>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">前提ノード（AND）</label>
+                  {isRootSelected ? (
+                    <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      Rootスロットには前提ノードを設定できません。
+                    </div>
+                  ) : (
+                    <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-slate-50">
+                      {draft.nodes.filter((n) => n.nodeKey !== selectedNode.nodeKey).map((n) => {
+                        const checked = selectedNode.parentKeys.includes(n.nodeKey);
+                        const causesCycle = wouldCauseCycle(selectedNode.nodeKey, n.nodeKey);
+                        return (
+                          <label
+                            key={n.nodeKey}
+                            className={`flex items-center gap-2 text-xs px-1.5 py-1 rounded cursor-pointer ${
+                              causesCycle ? "opacity-40 cursor-not-allowed bg-slate-100" : "text-slate-700 hover:bg-white"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={causesCycle}
+                              onChange={(e) => {
+                                if (causesCycle) return;
+                                const next = e.target.checked
+                                  ? [...selectedNode.parentKeys, n.nodeKey]
+                                  : selectedNode.parentKeys.filter((k) => k !== n.nodeKey);
+                                updateNode(selectedNode.nodeKey, { parentKeys: next });
+                              }}
+                            />
+                            <span className="font-mono text-[10px] text-slate-500">{n.nodeKey}</span>
+                            <span className="truncate flex-1">{n.name}</span>
+                            {causesCycle && <span className="text-[9px] text-red-500 font-bold">循環不可</span>}
+                          </label>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">左パレットからこのノードへD&Dすると置き換えリンクできます。</p>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">前提ノード（AND）</label>
-                <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl p-2 space-y-1 bg-slate-50">
-                  {draft.nodes.filter((n) => n.nodeKey !== selectedNode.nodeKey).map((n) => {
-                    const checked = selectedNode.parentKeys.includes(n.nodeKey);
-                    return (
-                      <label key={n.nodeKey} className="flex items-center gap-2 text-xs text-slate-700 px-1 py-1 rounded hover:bg-white cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...selectedNode.parentKeys, n.nodeKey]
-                              : selectedNode.parentKeys.filter((k) => k !== n.nodeKey);
-                            updateNode(selectedNode.nodeKey, { parentKeys: next });
-                          }}
-                        />
-                        <span className="font-mono text-[10px] text-slate-500">{n.nodeKey}</span>
-                        <span className="truncate">{n.name}</span>
-                      </label>
-                    );
-                  })}
-                  {draft.nodes.length <= 1 && <div className="text-[11px] text-slate-400 px-1 py-1">他ノードがありません</div>}
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                  <span className="text-[10px] text-slate-400">x:{Math.round(selectedNode.x)} y:{Math.round(selectedNode.y)}</span>
+                  {!isRootSelected ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteNode(selectedNode.nodeKey)}
+                      className="px-3 py-2 text-xs border border-red-200 text-red-600 rounded-xl hover:bg-red-50"
+                    >
+                      ノード削除
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-slate-400 italic">Rootは削除不可</span>
+                  )}
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">チェックしたノードをすべて満たす必要があります（AND）。複数選択で合流ノードになります。</p>
               </div>
-
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
-                <span className="text-[10px] text-slate-400">x:{Math.round(selectedNode.x)} y:{Math.round(selectedNode.y)}</span>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteNode(selectedNode.nodeKey)}
-                  className="px-3 py-2 text-xs border border-red-200 text-red-600 rounded-xl hover:bg-red-50"
-                >
-                  ノード削除
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="text-sm text-slate-500">キャンバス上のノードを選択してください。</div>
-          )}
+            ) : (
+              <div className="text-sm text-slate-500">キャンバス上のノードを選択してください。</div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   );
 }
-
