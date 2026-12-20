@@ -8,6 +8,7 @@ import { adminApi } from "./admin";
 import { gameApi } from "./api";
 import { playersAdminApi } from "./players";
 import { masterAdminApi } from "./master";
+import { levelAdminApi } from "./level";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -61,6 +62,7 @@ app.get("/api/health", (c) => {
 app.route("/api/admin", adminApi);
 app.route("/api/admin/players", playersAdminApi);
 app.route("/api/admin/master", masterAdminApi);
+app.route("/api/admin/level", levelAdminApi);
 
 app.route("/api/game", gameApi);
 export default app;

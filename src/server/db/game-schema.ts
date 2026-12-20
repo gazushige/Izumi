@@ -170,7 +170,9 @@ export const levelTables = sqliteTable(
     id: text("id").primaryKey(),
     titleId: text("title_id").notNull(),
     tableKey: text("table_key").notNull(),
+    description: text("description"),
     maxLevel: integer("max_level").notNull(),
+    tags: text("tags").default("[]").notNull(), // JSON: string[]
     paramDefs: text("param_defs").default("[]").notNull(), // JSON: LevelParamDefDTO[]
     version: integer("version").default(1).notNull(),
     createdAt: createdAtCol(),
@@ -818,6 +820,21 @@ export const globalSettings = sqliteTable("global_settings", {
   uniqueIndex("global_settings_key_language_idx").on(table.key, table.language),
 ]);
 
+export const effectData = sqliteTable("effect_data", {
+  id: text("id").primaryKey(),
+  titleId: text("title_id").notNull(),
+  effectKey: text("effect_key").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  tags: text("tags").default("[]").notNull(), // JSON: string[]
+  effectType: text("effect_type").notNull(),
+  parameters: text("parameters"), // JSON
+  createdAt: createdAtCol(),
+}, (table) => [
+  uniqueIndex("effect_data_title_key_idx").on(table.titleId, table.effectKey),
+]); 
+
+
 // ===========================================================================
 // Relations
 // ===========================================================================
@@ -1071,4 +1088,3 @@ export const staffApprovalRequestsRelations = relations(
     }),
   })
 );
-

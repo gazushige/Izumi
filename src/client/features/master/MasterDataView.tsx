@@ -28,7 +28,6 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
   const [items, setItems] = useState<ItemDefinition[]>([]);
   const [levelTables, setLevelTables] = useState<LevelTable[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -55,17 +54,19 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
   // DBからアイテム定義とレベルテーブルを取得
   const fetchItems = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch(`/api/admin/master/items/${titleId}`);
       const data = await res.json() as { success?: boolean; items?: ItemDefinition[]; levelTables?: LevelTable[]; error?: string };
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to fetch master data items");
+        setItems([]);
+        setLevelTables([]);
+        return;
       }
       setItems(data.items || []);
       setLevelTables(data.levelTables || []);
-    } catch (err: any) {
-      setError(err.message || "Failed to connect to backend");
+    } catch {
+      setItems([]);
+      setLevelTables([]);
     } finally {
       setLoading(false);
     }
@@ -321,8 +322,6 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-slate-400 animate-pulse">Loading item definitions from database...</div>
-        ) : error ? (
-          <div className="py-20 text-center text-rose-500">Error: {error}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">

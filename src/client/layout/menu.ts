@@ -10,7 +10,6 @@ export const MENU_ITEMS: { key: MenuKey; labelKey: keyof (typeof t)["en"]; icon:
   { key: "players", labelKey: "menu_players", icon: "👥" },
   { key: "master", labelKey: "menu_master", icon: "📦" },
   { key: "level", labelKey: "menu_level", icon: "🎨" },
-  { key: "inventory", labelKey: "menu_inventory", icon: "🎒" },
   { key: "economy", labelKey: "menu_economy", icon: "🪙" },
   { key: "events", labelKey: "menu_events", icon: "🎯" },
   { key: "skills", labelKey: "menu_skills", icon: "⚡" },

@@ -34,16 +34,16 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
   // ① 選択中のタイトルのプレイヤー一覧をDBから取得
   const fetchPlayers = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch(`/api/admin/players/${titleId}`);
       const data = await res.json() as { success?: boolean; players?: DBPlayer[]; error?: string };
       if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to fetch players");
+        setPlayers([]);
+        return;
       }
       setPlayers(data.players || []);
-    } catch (err: any) {
-      setError(err.message || "Failed to connect to backend");
+    } catch {
+      setPlayers([]);
     } finally {
       setLoading(false);
     }
@@ -181,8 +181,6 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
         {loading ? (
           <div className="py-20 text-center text-slate-400 animate-pulse">Loading players from database...</div>
-        ) : error ? (
-          <div className="py-20 text-center text-rose-500">Error: {error}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">

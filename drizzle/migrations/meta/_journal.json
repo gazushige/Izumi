@@ -43,6 +43,13 @@
       "when": 1797683911586,
       "tag": "0005_dashing_sheva_callister",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797743874568,
+      "tag": "0006_lean_hercules",
+      "breakpoints": true
     }
   ]
 }
