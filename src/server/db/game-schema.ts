@@ -735,6 +735,7 @@ export const skills = sqliteTable(
     mpCost: integer("mp_cost").default(0).notNull(),
     cooldownSeconds: integer("cooldown_seconds").default(0).notNull(),
     description: text("description").notNull(),
+    iconUrl: text("icon_url"),
     effectData: text("effect_data"), // JSON
     dagNodeId: text("dag_node_id").references(() => dagNodes.id, { onDelete: "set null" }),
     levelTableId: text("level_table_id").references(() => levelTables.id, {
