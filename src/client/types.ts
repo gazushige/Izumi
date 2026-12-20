@@ -19,6 +19,7 @@ export interface GameTitle {
   masterVersion: string;
   apiKeys: ApiKeyItem[];
   dateResetHourUtc: number;
+  titleData: Array<{ id: string; key: string; value: string; readPermission: string }>;
 }
 
 /** アカウントのロール（root が最上位） */

@@ -4,13 +4,14 @@ import { useState } from "react";
 import type { AccountRole, Dict, GameTitle } from "../../types";
 import { useApiKeys, type ApiKeyItem } from "./ApiKeyManager";
 import { ApiKeyModal } from "./ApiKeyModal";
+import { TitleDataTab } from "./TitleDataTab";
 
 interface Props {
   dict: Dict;
   title: GameTitle;
   myRole: AccountRole;
   /** 保存。成功なら null、失敗ならエラーメッセージを返す */
-  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number) => Promise<string | null>;
+  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number, titleData: Array<{ id: string; key: string; value: string; readPermission: string }>) => Promise<string | null>;
   onDeleteClick: () => void;
 }
 
@@ -24,13 +25,14 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   const [name, setName] = useState(title.name);
   const [env, setEnv] = useState(title.environment);
   const [dateResetHour, setDateResetHour] = useState<number>(title.dateResetHourUtc ?? 0);
+  const [titleDataEntries, setTitleDataEntries] = useState(title.titleData ?? []);
 
   const { keys, canManage, addKey, updateKey, deleteKey } = useApiKeys(title.apiKeys, myRole);
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [editingKey, setEditingKey] = useState<ApiKeyItem | null>(null);
 
   const handleSave = async () => {
-    const error = await onSave(name, env, keys, dateResetHour);
+    const error = await onSave(name, env, keys, dateResetHour, titleDataEntries);
     alert(error ?? "Title settings updated successfully!");
   };
 
@@ -64,7 +66,7 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-none w-full">
       {/* 名称・環境の変更 */}
       <div className={`bg-white ${CARD} border-slate-200 space-y-6`}>
         <h2 className="text-2xl font-bold text-slate-800">{dict.titleSettingsTitle}</h2>
@@ -202,6 +204,11 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
               ))}
             </select>
           </div>
+
+          <div className="border-t border-slate-200 pt-6">
+            <TitleDataTab dict={dict} entries={titleDataEntries} onChange={setTitleDataEntries} />
+          </div>
+
           <div className="pt-4">
             <button onClick={handleSave}
               className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-sm transition shadow">

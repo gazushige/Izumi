@@ -21,6 +21,7 @@ export interface RawTitle {
   masterVersion?: string;
   apiKeys?: unknown;
   dateResetHourUtc?: unknown;
+  titleData?: unknown;
   stats?: RawStats | null;
 }
 
@@ -45,6 +46,14 @@ export function normalizeTitle(raw: RawTitle): GameTitle {
     }
   } catch {}
 
+  const titleDataRaw = Array.isArray(raw.titleData) ? raw.titleData : [];
+  const titleData = titleDataRaw.map((item: any, idx: number) => ({
+    id: str(item.id, `td-${idx}`),
+    key: str(item.key, ""),
+    value: str(item.value, "{}"),
+    readPermission: str(item.readPermission, "Public"),
+  }));
+
   return {
     id: str(raw.id, ""),
     name: str(raw.name, ""),
@@ -52,6 +61,7 @@ export function normalizeTitle(raw: RawTitle): GameTitle {
     masterVersion: str(raw.masterVersion, "-"),
     apiKeys,
     dateResetHourUtc: typeof raw.dateResetHourUtc === "number" && Number.isFinite(raw.dateResetHourUtc) ? raw.dateResetHourUtc : 0,
+    titleData,
     // 未計測（stats が null）のときは、正常と誤認させないよう "-" を表示する
     activePlayersToday: num(s.activePlayersToday),
     totalRegisteredPlayers: num(s.totalRegisteredPlayers),

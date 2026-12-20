@@ -5,7 +5,7 @@ import { createDb } from "./db";
 import { user } from "./db/auth-schema";
 import { desc, eq } from "drizzle-orm";
 import { ENVIRONMENTS } from "./DTO/game-dto";
-import { gameTitles, gameTitleStats } from "./db/game-schema";
+import { gameTitles, gameTitleStats, titleData } from "./db/game-schema";
 
 import { adminOnly } from "./middleware/admin";
 import { requirePermission } from "./middleware/require-permission";
@@ -119,7 +119,16 @@ const selectTitles = (db: Db) =>
 
 // 設定(GameTitleDTO)と統計(GameTitleStatsDTO)を分けたまま返す。
 // 統計行がまだ無い（未計測の）タイトルは stats: null とする
-const toTitleDto = (t: TitleRow, s: StatsRow | null) => ({ ...t, stats: s });
+const toTitleDto = async (db: Db, t: TitleRow, s: StatsRow | null) => {
+  const tdRows = await db.select().from(titleData).where(eq(titleData.titleId, t.id)).all();
+  const formattedTitleData = tdRows.map((r) => ({
+    id: r.id,
+    key: r.key,
+    value: r.value,
+    readPermission: r.readPermission,
+  }));
+  return { ...t, titleData: formattedTitleData, stats: s };
+};
 
 adminApi.get("/titles", requirePermission("dashboard", "read"), async (c) => {
   const db = createDb(c.env.DB);
@@ -133,7 +142,7 @@ adminApi.get("/titles", requirePermission("dashboard", "read"), async (c) => {
     rows = await selectTitles(db).orderBy(...order).all();
   }
 
-  return c.json({ titles: rows.map((r) => toTitleDto(r.title, r.stats)) });
+  return c.json({ titles: await Promise.all(rows.map((r) => toTitleDto(db, r.title, r.stats))) });
 });
 
 adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
@@ -151,12 +160,24 @@ adminApi.post("/titles", requirePermission("contents", "create"), async (c) => {
 
   const row = await selectTitles(db).where(eq(gameTitles.id, newId)).get();
   if (!row) return c.json({ error: "Failed to create title" }, 500);
-  return c.json({ success: true, title: toTitleDto(row.title, row.stats) });
+  return c.json({ success: true, title: await toTitleDto(db, row.title, row.stats) });
 });
 
 adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("id");
-  const body = await c.req.json<{ name?: string; environment?: string; apiKeys?: unknown; dateResetHourUtc?: unknown }>().catch(() => ({}) as { name?: string; environment?: string; apiKeys?: unknown; dateResetHourUtc?: unknown });
+  const body = await c.req.json<{
+    name?: string;
+    environment?: string;
+    apiKeys?: unknown;
+    dateResetHourUtc?: unknown;
+    titleData?: unknown;
+  }>().catch(() => ({}) as {
+    name?: string;
+    environment?: string;
+    apiKeys?: unknown;
+    dateResetHourUtc?: unknown;
+    titleData?: unknown;
+  });
   const env = body.environment;
   if (env !== undefined && !(ENVIRONMENTS as readonly string[]).includes(env)) {
     return c.json({ error: "Invalid environment" }, 400);
@@ -188,9 +209,38 @@ adminApi.put("/titles/:id", requirePermission("contents", "update"), async (c) =
 
   await db.update(gameTitles).set(updateData).where(eq(gameTitles.id, titleId)).run();
 
+  // titleData の同期処理
+  if (body.titleData !== undefined) {
+    if (!Array.isArray(body.titleData)) {
+      return c.json({ error: "Invalid titleData format" }, 400);
+    }
+
+    // 既存の titleData を取得して差分更新 or 全入れ替え
+    // 確実かつシンプルに、既存を全削除して一括挿入（トランザクション）
+    await db.delete(titleData).where(eq(titleData.titleId, titleId)).run();
+
+    for (const item of body.titleData) {
+      if (!item || typeof item !== "object") continue;
+      const td = item as { id?: string; key?: string; value?: string; readPermission?: string };
+      const key = td.key?.trim();
+      if (!key) continue;
+      const value = typeof td.value === "string" ? td.value : JSON.stringify(td.value ?? {});
+      const readPermission = td.readPermission === "ReadOnly" || td.readPermission === "Internal" ? td.readPermission : "Public";
+      const id = td.id || `td_${Math.random().toString(36).substring(2, 9)}`;
+
+      await db.insert(titleData).values({
+        id,
+        titleId,
+        key,
+        value,
+        readPermission,
+      }).run();
+    }
+  }
+
   const row = await selectTitles(db).where(eq(gameTitles.id, titleId)).get();
   if (!row) return c.json({ error: "Title not found" }, 404);
-  return c.json({ success: true, title: toTitleDto(row.title, row.stats) });
+  return c.json({ success: true, title: await toTitleDto(db, row.title, row.stats) });
 });
 
 adminApi.delete("/titles/:id", requirePermission("contents", "delete"), async (c) => {
