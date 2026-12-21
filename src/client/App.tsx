@@ -15,6 +15,7 @@ import { GlobalSettingsView } from "./features/settings/GlobalSettingsView";
 import { PlayersView } from "./features/players/PlayersView";
 import { MasterDataView } from "./features/master/MasterDataView";
 import { SkillsView } from "./features/skills/SkillsView";
+import { AssetsManagementView } from "./features/assets/AssetsManagementView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -57,6 +58,8 @@ export default function App() {
         return <MasterDataView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "skills":
         return <SkillsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
+      case "assets":
+        return <AssetsManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       case "accounts":
         return <AccountsView dict={dict} accounts={accounts} myId={session.user.id} myRole={myRole} updateRole={updateRole} />;
       case "settings":

@@ -57,6 +57,13 @@
       "when": 1797756675717,
       "tag": "0007_equal_maestro",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797771666878,
+      "tag": "0008_absent_talon",
+      "breakpoints": true
     }
   ]
 }
