@@ -9,7 +9,6 @@ import {
   check,
 } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
-import { boolean } from "zod";
 
 /**
  * 共通カラムヘルパー。
