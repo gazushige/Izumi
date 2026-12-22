@@ -1,9 +1,8 @@
 import { Hono } from "hono";
-import type { Context } from "hono";
 import { type Env } from "./auth";
 import { createDb } from "./db";
 import { levelTables, levelTableRows, effectData } from "./db/game-schema";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { requirePermission } from "./middleware/require-permission";
 
 export const levelAdminApi = new Hono<{ Bindings: Env }>();

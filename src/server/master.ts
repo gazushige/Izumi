@@ -36,6 +36,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
         tags: JSON.stringify(["sword", "holy", "rare", "melee"]),
         rarity: 5,
         maxStack: 1,
+        attributes: null,
         levelTableId: null,
         version: 1,
       },
@@ -51,6 +52,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
         tags: JSON.stringify(["heal", "consumable", "potion"]),
         rarity: 3,
         maxStack: 99,
+        attributes: null,
         levelTableId: null,
         version: 1,
       },
@@ -107,8 +109,9 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
     tags?: string[];
     rarity?: number;
     maxStack?: number | null;
+    attributes?: string | null;
     levelTableId?: string | null;
-  }>().catch(() => ({}));
+  }>().catch(():ItemBody => ({}));
 
   if (!body.name || !body.itemId || !body.itemType) {
     return c.json({ error: "Name, Item ID, and Item Type are required" }, 400);
@@ -148,6 +151,7 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
     tags: JSON.stringify(body.tags || []),
     rarity: Number(body.rarity) || 1,
     maxStack: body.maxStack !== undefined && body.maxStack !== null ? Number(body.maxStack) : null,
+    attributes: null,
     levelTableId: body.levelTableId || null,
     version: 1,
   }).run();
@@ -168,8 +172,9 @@ masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async 
     tags?: string[];
     rarity?: number;
     maxStack?: number | null;
+    attributes?: string | null;
     levelTableId?: string | null;
-  }>().catch(() => ({}));
+  }>().catch(():ItemBody => ({}));
 
   const db = createDb(c.env.DB);
   const target = await db.select().from(itemDefinitions).where(eq(itemDefinitions.id, id)).get();
@@ -192,6 +197,7 @@ masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async 
     tags: body.tags !== undefined ? JSON.stringify(body.tags) : target.tags,
     rarity: body.rarity !== undefined ? Number(body.rarity) : target.rarity,
     maxStack: body.maxStack !== undefined ? body.maxStack : target.maxStack,
+    attributes: target.attributes,
     levelTableId: body.levelTableId !== undefined ? body.levelTableId : target.levelTableId,
     version: target.version + 1,
     updatedAt: Date.now(),
@@ -211,3 +217,17 @@ masterAdminApi.delete("/items/:id", requirePermission("contents", "delete"), asy
   await db.delete(itemDefinitions).where(eq(itemDefinitions.id, id)).run();
   return c.json({ success: true });
 });
+
+type ItemBody = {
+  itemId?: string;
+  name?: string;
+  description?: string;
+  iconUrl?: string | null;
+  itemType?: string;
+  category?: string;
+  tags?: string[];
+  rarity?: number;
+  maxStack?: number | null;
+  attributes?: string | null;
+  levelTableId?: string | null;
+};

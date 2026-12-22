@@ -1,0 +1,1 @@
+ALTER TABLE `guilds` ADD `tags` text DEFAULT '[]' NOT NULL;

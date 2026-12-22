@@ -10,53 +10,18 @@ export const skillsAdminApi = new Hono<{ Bindings: Env }>();
 
 skillsAdminApi.use("*", adminOnly);
 
+const generateId = (prefix: string) => {
+  const rand = Math.random().toString(36).substring(2, 9);
+  return `${prefix}_${Date.now()}_${rand}`;
+};
+
 // ===========================================================================
-// 1. Effects Master API
+// 1. Effects Master API (titleId ごとに完全分離)
 // ===========================================================================
 
 skillsAdminApi.get("/effects/:titleId", requirePermission("dashboard", "read"), async (c) => {
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
-
-  const rows = await db.select().from(effectData).where(eq(effectData.titleId, titleId)).all();
-
-  if (rows.length === 0) {
-    const defaults = [
-      {
-        id: "eff_1",
-        titleId,
-        effectKey: "eff_burn_damage",
-        name: "火傷効果",
-        description: "継続的な炎ダメージを与える。",
-        tags: JSON.stringify(["damage", "fire", "debuff"]),
-        effectType: "Damage",
-        parameters: JSON.stringify({ dmg: 50, duration: 3 }),
-      },
-      {
-        id: "eff_2",
-        titleId,
-        effectKey: "eff_hp_heal",
-        name: "HP回復",
-        description: "対象のHPを即時回復する。",
-        tags: JSON.stringify(["heal", "utility"]),
-        effectType: "Heal",
-        parameters: JSON.stringify({ heal: 100 }),
-      },
-      {
-        id: "eff_3",
-        titleId,
-        effectKey: "eff_atk_buff",
-        name: "攻撃力強化バフ",
-        description: "一定時間攻撃力を上昇させる。",
-        tags: JSON.stringify(["buff", "status"]),
-        effectType: "Buff",
-        parameters: JSON.stringify({ rate: 1.2, duration: 10 }),
-      },
-    ];
-    for (const d of defaults) {
-      await db.insert(effectData).values(d).run();
-    }
-  }
 
   const list = await db.select().from(effectData).where(eq(effectData.titleId, titleId)).orderBy(desc(effectData.createdAt)).all();
   const formatted = list.map((e) => ({
@@ -88,7 +53,7 @@ skillsAdminApi.post("/effects/:titleId", requirePermission("contents", "create")
   }
 
   const db = createDb(c.env.DB);
-  const id = `eff_${Date.now()}`;
+  const id = generateId("eff");
   try {
     await db.insert(effectData).values({
       id,
@@ -141,33 +106,16 @@ skillsAdminApi.delete("/effects/:titleId/:id", requirePermission("contents", "de
 
 
 // ===========================================================================
-// 2. Skills Master API
+// 2. Skills Master API (titleId ごとに完全分離)
 // ===========================================================================
 
 skillsAdminApi.get("/skills/:titleId", requirePermission("dashboard", "read"), async (c) => {
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
 
-  const rows = await db.select().from(skills).where(eq(skills.titleId, titleId)).all();
-
-  if (rows.length === 0) {
-    const defaults = [
-      { id: "sk_1", titleId, skillKey: "root_magus", name: "魔術師の源流", skillType: "Ultimate", element: "Light", mpCost: 0, cooldownSeconds: 0, description: "起源の魔法。", effectData: JSON.stringify({ effectKey: "eff_atk_buff" }), iconUrl: "🌌" },
-      { id: "sk_2", titleId, skillKey: "fire_1", name: "ファイアボルト I", skillType: "Active", element: "Fire", mpCost: 10, cooldownSeconds: 2, description: "初級炎魔法。", effectData: JSON.stringify({ effectKey: "eff_burn_damage" }), iconUrl: "🔥" },
-      { id: "sk_3", titleId, skillKey: "fire_2", name: "ファイアボルト II", skillType: "Active", element: "Fire", mpCost: 18, cooldownSeconds: 3, description: "中級炎魔法。", effectData: JSON.stringify({ effectKey: "eff_burn_damage" }), iconUrl: "🔥" },
-      { id: "sk_4", titleId, skillKey: "flame_strike", name: "フレイムストライク", skillType: "Active", element: "Fire", mpCost: 35, cooldownSeconds: 6, description: "爆発魔法。", effectData: JSON.stringify({ effectKey: "eff_burn_damage" }), iconUrl: "💥" },
-      { id: "sk_5", titleId, skillKey: "magic_shield", name: "マジックシールド", skillType: "Buff", element: "Water", mpCost: 15, cooldownSeconds: 10, description: "物理・魔法障壁。", effectData: JSON.stringify({ effectKey: "eff_hp_heal" }), iconUrl: "🛡️" },
-      { id: "sk_6", titleId, skillKey: "mana_flow", name: "マナフロー", skillType: "Passive", element: "Light", mpCost: 0, cooldownSeconds: 0, description: "MP回復バフ。", effectData: JSON.stringify({ effectKey: "eff_atk_buff" }), iconUrl: "🌊" },
-      { id: "sk_7", titleId, skillKey: "ultimate_fusion", name: "アルカナ・フュージョン", skillType: "Ultimate", element: "Lightning", mpCost: 60, cooldownSeconds: 20, description: "全AND合流究極魔法。", effectData: JSON.stringify({ effectKey: "eff_hp_heal" }), iconUrl: "✨" },
-    ];
-    for (const d of defaults) {
-      await db.insert(skills).values(d).run();
-    }
-  }
-
   const list = await db.select().from(skills).where(eq(skills.titleId, titleId)).orderBy(desc(skills.createdAt)).all();
   const formatted = list.map((s) => {
-    let effKey = "eff_atk_buff";
+    let effKey = "";
     try {
       if (s.effectData) {
         const parsed = JSON.parse(s.effectData);
@@ -212,7 +160,7 @@ skillsAdminApi.post("/skills/:titleId", requirePermission("contents", "create"),
   }
 
   const db = createDb(c.env.DB);
-  const id = `sk_${Date.now()}`;
+  const id = generateId("sk");
   try {
     await db.insert(skills).values({
       id,
@@ -275,54 +223,12 @@ skillsAdminApi.delete("/skills/:titleId/:id", requirePermission("contents", "del
 
 
 // ===========================================================================
-// 3. DAG Trees Master API (dagGraphs, dagNodes, dagEdges)
+// 3. DAG Trees Master API (titleId ごとに完全分離)
 // ===========================================================================
 
 skillsAdminApi.get("/trees/:titleId", requirePermission("dashboard", "read"), async (c) => {
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
-
-  const graphRows = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
-
-  if (graphRows.length === 0) {
-    const defaultGraphId = "tree_1";
-    const defaultGraphKey = "magus_constellation_v1";
-    await db.insert(dagGraphs).values({
-      id: defaultGraphId,
-      titleId,
-      graphKey: defaultGraphKey,
-      name: "魔術師の星盤ツリー",
-      description: "スロットノードをキャンバス上に自由に配置・結線し、スキルをD&Dでリンクさせるツリー構造マスター。",
-      tags: JSON.stringify(["magus", "fire", "magic"]),
-      version: 1,
-    }).run();
-
-    const defaultNodes = [
-      { id: "n_root", titleId, graphKey: defaultGraphKey, nodeKey: "n_root", name: "Root スロット", description: JSON.stringify({ skillKey: "root_magus", icon: "🌌", x: 400, y: 70, unlockCostPoints: 1 }) },
-      { id: "n_f1", titleId, graphKey: defaultGraphKey, nodeKey: "n_f1", name: "左翼スロット A", description: JSON.stringify({ skillKey: "fire_1", icon: "🔥", x: 220, y: 190, unlockCostPoints: 2 }) },
-      { id: "n_shield", titleId, graphKey: defaultGraphKey, nodeKey: "n_shield", name: "中央スロット B", description: JSON.stringify({ skillKey: "magic_shield", icon: "🛡️", x: 400, y: 190, unlockCostPoints: 2 }) },
-      { id: "n_flow", titleId, graphKey: defaultGraphKey, nodeKey: "n_flow", name: "右翼スロット C", description: JSON.stringify({ skillKey: "mana_flow", icon: "🌊", x: 580, y: 190, unlockCostPoints: 2 }) },
-      { id: "n_f2", titleId, graphKey: defaultGraphKey, nodeKey: "n_f2", name: "発展スロット A-2", description: JSON.stringify({ skillKey: "fire_2", icon: "🔥", x: 220, y: 330, unlockCostPoints: 3 }) },
-      { id: "n_strike", titleId, graphKey: defaultGraphKey, nodeKey: "n_strike", name: "奥地スロット A-3", description: JSON.stringify({ skillKey: "flame_strike", icon: "💥", x: 220, y: 470, unlockCostPoints: 4 }) },
-      { id: "n_fusion", titleId, graphKey: defaultGraphKey, nodeKey: "n_fusion", name: "究極合流スロット (AND)", description: JSON.stringify({ skillKey: "ultimate_fusion", icon: "✨", x: 400, y: 470, unlockCostPoints: 5 }) },
-    ];
-    for (const n of defaultNodes) {
-      await db.insert(dagNodes).values(n).run();
-    }
-
-    const defaultEdges = [
-      { id: "e_1", titleId, graphKey: defaultGraphKey, fromNodeId: "n_root", toNodeId: "n_f1" },
-      { id: "e_2", titleId, graphKey: defaultGraphKey, fromNodeId: "n_root", toNodeId: "n_shield" },
-      { id: "e_3", titleId, graphKey: defaultGraphKey, fromNodeId: "n_root", toNodeId: "n_flow" },
-      { id: "e_4", titleId, graphKey: defaultGraphKey, fromNodeId: "n_f1", toNodeId: "n_f2" },
-      { id: "e_5", titleId, graphKey: defaultGraphKey, fromNodeId: "n_f2", toNodeId: "n_strike" },
-      { id: "e_6", titleId, graphKey: defaultGraphKey, fromNodeId: "n_strike", toNodeId: "n_fusion" },
-      { id: "e_7", titleId, graphKey: defaultGraphKey, fromNodeId: "n_shield", toNodeId: "n_fusion" },
-    ];
-    for (const e of defaultEdges) {
-      await db.insert(dagEdges).values(e).run();
-    }
-  }
 
   const graphs = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
   const trees = [];
@@ -333,7 +239,6 @@ skillsAdminApi.get("/trees/:titleId", requirePermission("dashboard", "read"), as
 
     const nodeIdToKey = new Map(nodesList.map((n) => [n.id, n.nodeKey]));
 
-    // parentKeys の構築: toNodeId に向かう edges から fromNodeId の nodeKey を集める
     const parentMap = new Map<string, string[]>();
     for (const n of nodesList) parentMap.set(n.nodeKey, []);
     for (const edge of edgesList) {
@@ -403,14 +308,13 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
   }
 
   const db = createDb(c.env.DB);
-  const treeId = body.id || `tree_${Date.now()}`;
+  const treeId = body.id && body.id.startsWith("tree_") ? body.id : generateId("tree");
 
   try {
-    // 既存削除（更新の場合）
     const existing = await db.select().from(dagGraphs).where(and(eq(dagGraphs.id, treeId), eq(dagGraphs.titleId, titleId))).get();
     if (existing) {
       await db.delete(dagEdges).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, existing.graphKey))).run();
-      await db.delete(dagNodes).where(and(eq(dagNodes.titleId, titleId), eq(dagNodes.graphKey, existing.graphKey))).run();
+      await db.delete(dagNodes).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, existing.graphKey))).run();
       await db.delete(dagGraphs).where(eq(dagGraphs.id, treeId)).run();
     }
 
@@ -426,7 +330,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
 
     const nodeKeyToId = new Map<string, string>();
     for (const n of body.nodes) {
-      const dbNodeId = `${treeId}_${n.nodeKey}`;
+      const dbNodeId = generateId("node");
       nodeKeyToId.set(n.nodeKey, dbNodeId);
       await db.insert(dagNodes).values({
         id: dbNodeId,
@@ -444,7 +348,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
       }).run();
     }
 
-    let edgeIdx = 1;
+    // let edgeIdx = 1;
     for (const n of body.nodes) {
       const toId = nodeKeyToId.get(n.nodeKey);
       if (!toId) continue;
@@ -452,7 +356,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
         const fromId = nodeKeyToId.get(pKey);
         if (fromId) {
           await db.insert(dagEdges).values({
-            id: `edge_${treeId}_${edgeIdx++}`,
+            id: generateId("edge"),
             titleId,
             graphKey: body.graphKey,
             fromNodeId: fromId,
@@ -476,7 +380,7 @@ skillsAdminApi.delete("/trees/:titleId/:id", requirePermission("contents", "dele
   const graph = await db.select().from(dagGraphs).where(and(eq(dagGraphs.id, id), eq(dagGraphs.titleId, titleId))).get();
   if (graph) {
     await db.delete(dagEdges).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, graph.graphKey))).run();
-    await db.delete(dagNodes).where(and(eq(dagNodes.titleId, titleId), eq(dagNodes.graphKey, graph.graphKey))).run();
+    await db.delete(dagNodes).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, graph.graphKey))).run();
     await db.delete(dagGraphs).where(eq(dagGraphs.id, id)).run();
   }
 

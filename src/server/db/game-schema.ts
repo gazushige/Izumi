@@ -9,6 +9,7 @@ import {
   check,
 } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
+import { boolean } from "zod";
 
 /**
  * 共通カラムヘルパー。
@@ -534,6 +535,7 @@ export const guilds = sqliteTable(
     name: text("name").notNull(),
     notice: text("notice"),
     iconUrl: text("icon_url"),
+    tags: text("tags").default("[]").notNull(), // JSON: string[]
     level: integer("level").default(1).notNull(),
     exp: integer("exp").default(0).notNull(), // 累積経験値
     funds: integer("funds").default(0).notNull(),
@@ -819,10 +821,12 @@ export const staffApprovalRequests = sqliteTable(
 export const globalSettings = sqliteTable("global_settings", {
   id: text("id").primaryKey(),
   key: text("key").notNull(),
-  language: text("language").notNull(),
+  isUseR2:integer("isUseR2",{mode:"boolean"}).notNull().default(false),
+  privateBucket:text("privateBucket"),
+  publicBucket:text("publicBucket"),
   updatedAt: updatedAtCol(),
 }, (table) => [
-  uniqueIndex("global_settings_key_language_idx").on(table.key, table.language),
+  uniqueIndex("global_settings_key_language_idx").on(table.key),
 ]);
 
 export const effectData = sqliteTable("effect_data", {

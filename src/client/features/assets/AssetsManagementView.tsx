@@ -6,6 +6,7 @@ export interface MockAsset {
   id: string;
   assetKey: string;
   name: string;
+  description: string;
   visibility: "public" | "internal";
   contentType: string;
   size: number;
@@ -39,6 +40,9 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
   const [releasePlatform, setReleasePlatform] = useState<string>("windows");
   const [releaseVersionName, setReleaseVersionName] = useState<string>("v1.0.0");
   const [fileVisibility, setFileVisibility] = useState<"public" | "internal">("public");
+  const [fileAssetName, setFileAssetName] = useState<string>("");
+  const [fileAssetKey, setFileAssetKey] = useState<string>("");
+  const [fileDescription, setFileDescription] = useState<string>("");
   const [fileTagsInput, setFileTagsInput] = useState<string>("icon, general");
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -47,6 +51,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
   const [editingAsset, setEditingAsset] = useState<MockAsset | null>(null);
   const [editName, setEditName] = useState<string>("");
   const [editAssetKey, setEditAssetKey] = useState<string>("");
+  const [editDescription, setEditDescription] = useState<string>("");
   const [editTagsInput, setEditTagsInput] = useState<string>("");
   const [editReplacementFile, setEditReplacementFile] = useState<File | null>(null);
 
@@ -63,6 +68,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
       id: "ast_01",
       assetKey: "icons/sword_flame.png",
       name: "Flame Sword Icon",
+      description: "High quality icon for legendary flame sword.",
       visibility: "public",
       contentType: "image/png",
       size: 45000,
@@ -74,6 +80,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
       id: "ast_02",
       assetKey: "config/balance_v2.json",
       name: "Server Balance Config",
+      description: "Economy and damage multiplier configurations.",
       visibility: "internal",
       contentType: "application/json",
       size: 12000,
@@ -85,6 +92,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
       id: "ast_03",
       assetKey: "portraits/npc_elena.png",
       name: "NPC Elena Portrait",
+      description: "Dialogue portrait for Elena in Chapter 1.",
       visibility: "public",
       contentType: "image/png",
       size: 210000,
@@ -101,7 +109,8 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
   const filteredAssets = mockAssets.filter((asset) => {
     const matchesSearch =
       asset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      asset.assetKey.toLowerCase().includes(searchQuery.toLowerCase());
+      asset.assetKey.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      asset.description.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesVisibility = visibilityFilter === "all" || asset.visibility === visibilityFilter;
     const matchesTag = tagFilter === "all" || asset.tags.includes(tagFilter);
     return matchesSearch && matchesVisibility && matchesTag;
@@ -158,6 +167,10 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       const filesArray = Array.from(e.dataTransfer.files);
       setSelectedFiles((prev) => [...prev, ...filesArray]);
+      if (!fileAssetName && filesArray[0]) {
+        setFileAssetName(filesArray[0].name.replace(/\.[^/.]+$/, ""));
+        setFileAssetKey(`uploads/${filesArray[0].name}`);
+      }
     }
   };
 
@@ -165,6 +178,10 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
     if (e.target.files && e.target.files.length > 0) {
       const filesArray = Array.from(e.target.files);
       setSelectedFiles((prev) => [...prev, ...filesArray]);
+      if (!fileAssetName && filesArray[0]) {
+        setFileAssetName(filesArray[0].name.replace(/\.[^/.]+$/, ""));
+        setFileAssetKey(`uploads/${filesArray[0].name}`);
+      }
     }
   };
 
@@ -187,12 +204,14 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
           
           if (uploadType === "file") {
             const parsedTags = fileTagsInput.split(",").map((t) => t.trim()).filter(Boolean);
+            const primaryFile = selectedFiles[0];
             const newAsset: MockAsset = {
               id: `ast_${Date.now()}`,
-              assetKey: `uploads/${selectedFiles[0]?.name || "file.bin"}`,
-              name: selectedFiles[0]?.name || "Uploaded File",
+              assetKey: fileAssetKey.trim() || `uploads/${primaryFile?.name || "file.bin"}`,
+              name: fileAssetName.trim() || primaryFile?.name || "Uploaded File",
+              description: fileDescription.trim(),
               visibility: fileVisibility,
-              contentType: selectedFiles[0]?.type || "application/octet-stream",
+              contentType: primaryFile?.type || "application/octet-stream",
               size: selectedFiles.reduce((acc, f) => acc + f.size, 0),
               tags: parsedTags.length > 0 ? parsedTags : ["general"],
               status: "ready",
@@ -234,6 +253,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
               ...a,
               name: editName,
               assetKey: editAssetKey,
+              description: editDescription,
               tags: updatedTags,
               size: updatedSize,
               contentType: updatedContentType,
@@ -281,6 +301,10 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
             onClick={() => {
               setUploadType("file");
               setSelectedFiles([]);
+              setFileAssetName("");
+              setFileAssetKey("");
+              setFileDescription("");
+              setFileTagsInput("icon, general");
               setShowUploadModal(true);
             }}
             className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition shadow-sm flex items-center gap-2"
@@ -344,7 +368,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search assets by key or name..."
+                placeholder="Search assets by key, name or desc..."
                 className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
@@ -379,7 +403,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Asset Name / Key</th>
+                  <th className="py-3 px-4">Asset Name / Key & Description</th>
                   <th className="py-3 px-4">Visibility</th>
                   <th className="py-3 px-4">Tags</th>
                   <th className="py-3 px-4">Content Type</th>
@@ -399,9 +423,14 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
                 ) : (
                   filteredAssets.map((asset) => (
                     <tr key={asset.id} className="hover:bg-blue-50/40 transition group">
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-slate-900 group-hover:text-blue-600 transition">{asset.name}</div>
-                        <div className="text-xs font-mono text-slate-400">{asset.assetKey}</div>
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="font-bold text-slate-900 group-hover:text-blue-600 transition truncate">{asset.name}</div>
+                        <div className="text-xs font-mono text-slate-400 truncate">Key: {asset.assetKey}</div>
+                        {asset.description && (
+                          <div className="text-xs text-slate-500 mt-0.5 italic truncate" title={asset.description}>
+                            {asset.description}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -434,6 +463,7 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
                               setEditingAsset(asset);
                               setEditName(asset.name);
                               setEditAssetKey(asset.assetKey);
+                              setEditDescription(asset.description || "");
                               setEditTagsInput(asset.tags.join(", "));
                               setEditReplacementFile(null);
                             }}
@@ -645,27 +675,66 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
               )}
 
               {uploadType === "file" && (
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Bucket Visibility</label>
-                    <select
-                      value={fileVisibility}
-                      onChange={(e) => setFileVisibility(e.target.value as any)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800"
-                    >
-                      <option value="public">Public (game-public)</option>
-                      <option value="internal">Internal (game-internal)</option>
-                    </select>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Asset Name</label>
+                      <input
+                        type="text"
+                        value={fileAssetName}
+                        onChange={(e) => setFileAssetName(e.target.value)}
+                        placeholder="e.g. Flame Sword Icon"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Bucket Visibility</label>
+                      <select
+                        value={fileVisibility}
+                        onChange={(e) => setFileVisibility(e.target.value as any)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800"
+                      >
+                        <option value="public">Public (game-public)</option>
+                        <option value="internal">Internal (game-internal)</option>
+                      </select>
+                    </div>
                   </div>
+
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Tags (Comma-separated)</label>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Asset Key (Path in Storage)</label>
                     <input
                       type="text"
-                      value={fileTagsInput}
-                      onChange={(e) => setFileTagsInput(e.target.value)}
-                      placeholder="icon, weapon, fire"
+                      value={fileAssetKey}
+                      onChange={(e) => setFileAssetKey(e.target.value)}
+                      placeholder="e.g. icons/sword_flame.png"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono text-slate-800"
                     />
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      The relative path/key inside the R2 storage bucket where this file will be saved.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Description</label>
+                      <input
+                        type="text"
+                        value={fileDescription}
+                        onChange={(e) => setFileDescription(e.target.value)}
+                        placeholder="Brief summary or notes..."
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Tags (Comma-separated)</label>
+                      <input
+                        type="text"
+                        value={fileTagsInput}
+                        onChange={(e) => setFileTagsInput(e.target.value)}
+                        placeholder="icon, weapon, fire"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono text-slate-800"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -783,6 +852,17 @@ export function AssetsManagementView({ dict, titleId, titleName }: { dict: Dict;
                   value={editAssetKey}
                   onChange={(e) => setEditAssetKey(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Detailed notes or description..."
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800"
                 />
               </div>
 

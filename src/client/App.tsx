@@ -1,9 +1,8 @@
 // アプリ本体（司令塔）。認証状態の判定と、各画面・部品の組み立てだけを行う。
-// 実際の機能は layout/ と features/ 以下の各ファイルに分割している。
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { authClient } from "./lib/auth-client";
 import { t } from "./lib/t";
-import type { AccountRole, Language } from "./types";
+import type { AccountRole, Language, GlobalSettings } from "./types";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { useAccounts } from "./features/accounts/useAccounts";
 import { AccountsView } from "./features/accounts/AccountsView";
@@ -15,7 +14,9 @@ import { GlobalSettingsView } from "./features/settings/GlobalSettingsView";
 import { PlayersView } from "./features/players/PlayersView";
 import { MasterDataView } from "./features/master/MasterDataView";
 import { SkillsView } from "./features/skills/SkillsView";
+import { GroupManagementView } from "./features/groups/GroupManagementView";
 import { AssetsManagementView } from "./features/assets/AssetsManagementView";
+import { LevelDesignView } from "./features/level/LevelDesignView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -25,7 +26,44 @@ export default function App() {
   const { data: session, isPending } = authClient.useSession();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [menu, setMenu] = useState<MenuKey>("dashboard");
-  const [lang, setLang] = useState<Language>("en"); // 既定は英語
+  
+  // 言語設定はローカルストレージから読み込み・保存
+  const [lang, setLang] = useState<Language>(() => {
+    const saved = localStorage.getItem("izumi_lang");
+    return saved === "ja" || saved === "en" ? saved : "en";
+  });
+
+  const handleLanguageChange = (newLang: Language) => {
+    setLang(newLang);
+    localStorage.setItem("izumi_lang", newLang);
+  };
+
+  // グローバル設定 (R2 / バケット設定) の状態
+  const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => {
+    const saved = localStorage.getItem("izumi_global_settings");
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        // fallback
+      }
+    }
+    return {
+      isUseR2: true, // デフォルト有効 (必要に応じてオフに切替可能)
+      privateBucket: "game-internal",
+      publicBucket: "game-public",
+    };
+  });
+
+  const handleGlobalSettingsChange = (newSettings: GlobalSettings) => {
+    setGlobalSettings(newSettings);
+    localStorage.setItem("izumi_global_settings", JSON.stringify(newSettings));
+    // もしR2が無効化された状態で現在 assets画面にいる場合は dashboard へ強制リダイレクト
+    if (!newSettings.isUseR2 && menu === "assets") {
+      setMenu("dashboard");
+    }
+  };
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const dict = t[lang];
@@ -44,7 +82,7 @@ export default function App() {
   }
   if (!session) return <AuthScreen />;
 
-  // ログイン中ユーザーのロール（未設定時の既定値は要見直し: 最小権限なら "user"）
+  // ログイン中ユーザーのロール
   const myRole: AccountRole = (session.user as any).role || "senior_staff";
 
   // 選択中のメニューに対応する画面
@@ -56,10 +94,30 @@ export default function App() {
         return <PlayersView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "master":
         return <MasterDataView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
+      case "level":
+        return <LevelDesignView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "skills":
         return <SkillsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
+      case "group":
+        return <GroupManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       case "assets":
-        return <AssetsManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
+        return globalSettings.isUseR2 ? (
+          <AssetsManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />
+        ) : (
+          <div className="p-8 bg-white rounded-2xl shadow-xs border border-slate-200 text-center space-y-4">
+            <span className="text-4xl">🔒</span>
+            <h2 className="text-xl font-bold text-slate-800">R2 Storage is Disabled</h2>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Cloudflare R2 and Asset Management are currently disabled in Global Settings. Enable them to manage DLC, patches, and asset bundles.
+            </p>
+            <button
+              onClick={() => setMenu("global-settings")}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition shadow-sm"
+            >
+              Go to Global Settings
+            </button>
+          </div>
+        );
       case "accounts":
         return <AccountsView dict={dict} accounts={accounts} myId={session.user.id} myRole={myRole} updateRole={updateRole} />;
       case "settings":
@@ -68,7 +126,15 @@ export default function App() {
             onSave={titlesApi.updateTitle} onDeleteClick={() => setShowDeleteModal(true)} />
         );
       case "global-settings":
-        return <GlobalSettingsView dict={dict} lang={lang} onChange={setLang} />;
+        return (
+          <GlobalSettingsView
+            dict={dict}
+            lang={lang}
+            onLanguageChange={handleLanguageChange}
+            settings={globalSettings}
+            onSettingsChange={handleGlobalSettingsChange}
+          />
+        );
       default:
         return <UnderDevelopmentView dict={dict} menu={menu} titleName={currentTitle.name} onBack={() => setMenu("dashboard")} />;
     }
@@ -76,7 +142,14 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-slate-100 overflow-hidden font-sans">
-      <Sidebar dict={dict} open={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)} current={menu} onSelect={setMenu} />
+      <Sidebar
+        dict={dict}
+        open={sidebarOpen}
+        onToggle={() => setSidebarOpen(!sidebarOpen)}
+        current={menu}
+        onSelect={setMenu}
+        isUseR2={globalSettings.isUseR2}
+      />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header dict={dict} titles={titles} selectedId={currentTitle.id} onSelect={titlesApi.selectTitle}
@@ -91,7 +164,7 @@ export default function App() {
         <DeleteTitleModal dict={dict} titleName={currentTitle.name} onClose={() => setShowDeleteModal(false)}
           onConfirm={async () => {
             const error = await titlesApi.deleteTitle();
-            if (!error) setMenu("dashboard"); // 削除に成功したらダッシュボードへ戻る
+            if (!error) setMenu("dashboard");
             return error;
           }} />
       )}

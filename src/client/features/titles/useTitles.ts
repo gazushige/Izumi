@@ -11,6 +11,7 @@ const PLACEHOLDER: GameTitle = {
   activePlayersToday: 0, totalRegisteredPlayers: 0, activeEndpoints: 0,
   serverStatus: "Normal", masterVersion: "1.0.0", dbUsage: "0 MB",
   apiKeys: [], dateResetHourUtc: 0,
+  titleData: []
 };
 
 // API を呼び出す。失敗時は理由をログに出して null を返す

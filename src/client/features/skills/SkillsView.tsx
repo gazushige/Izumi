@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Dict } from "../../types";
 
@@ -47,6 +47,15 @@ interface TreeItem {
   nodes: TreeMockNode[];
 }
 
+interface ApiResponse<T = any> {
+  success: boolean;
+  skills?: T;
+  effects?: T;
+  trees?: T;
+  error?: string;
+  id?: string;
+}
+
 export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
   const [activeTab, setActiveTab] = useState<"skills" | "effects" | "trees">("trees");
 
@@ -78,14 +87,14 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
     setLoading(true);
     try {
       const [skRes, efRes, trRes] = await Promise.all([
-        fetch(`/api/admin/skills/skills/${titleId}`).then((r) => r.json()),
-        fetch(`/api/admin/skills/effects/${titleId}`).then((r) => r.json()),
-        fetch(`/api/admin/skills/trees/${titleId}`).then((r) => r.json()),
+        fetch(`/api/admin/skills/skills/${titleId}`).then((r) => r.json()) as Promise<ApiResponse<SkillItem[]>>,
+        fetch(`/api/admin/skills/effects/${titleId}`).then((r) => r.json()) as Promise<ApiResponse<EffectItem[]>>,
+        fetch(`/api/admin/skills/trees/${titleId}`).then((r) => r.json()) as Promise<ApiResponse<TreeItem[]>>,
       ]);
 
-      if (skRes.success) setSkillsList(skRes.skills);
-      if (efRes.success) setEffectsList(efRes.effects);
-      if (trRes.success) setTreesList(trRes.trees);
+      if (skRes.success && skRes.skills) setSkillsList(skRes.skills);
+      if (efRes.success && efRes.effects) setEffectsList(efRes.effects);
+      if (trRes.success && trRes.trees) setTreesList(trRes.trees);
     } catch (e) {
       console.error("Failed to load skills domain data:", e);
       showToast("データの取得に失敗しました。");
@@ -279,7 +288,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
                     onClick={async () => {
                       if (!confirm(`ツリー "${tree.name}" を削除しますか？`)) return;
                       try {
-                        const res = await fetch(`/api/admin/skills/trees/${titleId}/${tree.id}`, { method: "DELETE" }).then((r) => r.json());
+                        const res = (await fetch(`/api/admin/skills/trees/${titleId}/${tree.id}`, { method: "DELETE" }).then((r) => r.json())) as ApiResponse;
                         if (res.success) {
                           showToast(`ツリー "${tree.name}" を削除しました。`);
                           fetchData();
@@ -357,7 +366,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
                     onClick={async () => {
                       if (!confirm(`スキル "${skill.name}" を削除しますか？`)) return;
                       try {
-                        const res = await fetch(`/api/admin/skills/skills/${titleId}/${skill.id}`, { method: "DELETE" }).then((r) => r.json());
+                        const res = (await fetch(`/api/admin/skills/skills/${titleId}/${skill.id}`, { method: "DELETE" }).then((r) => r.json())) as ApiResponse;
                         if (res.success) {
                           showToast(`スキル "${skill.name}" を削除しました。`);
                           fetchData();
@@ -416,7 +425,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
                     onClick={async () => {
                       if (!confirm(`効果 "${eff.name}" を削除しますか？`)) return;
                       try {
-                        const res = await fetch(`/api/admin/skills/effects/${titleId}/${eff.id}`, { method: "DELETE" }).then((r) => r.json());
+                        const res = (await fetch(`/api/admin/skills/effects/${titleId}/${eff.id}`, { method: "DELETE" }).then((r) => r.json())) as ApiResponse;
                         if (res.success) {
                           showToast(`効果 "${eff.name}" を削除しました。`);
                           fetchData();
@@ -457,11 +466,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           }}
           onClose={() => setIsAddingSkill(false)}
           onSave={async (item) => {
-            const res = await fetch(`/api/admin/skills/skills/${titleId}`, {
+            const res = (await fetch(`/api/admin/skills/skills/${titleId}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(item),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setIsAddingSkill(false);
@@ -480,11 +489,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           initialData={selectedSkill}
           onClose={() => setSelectedSkill(null)}
           onSave={async (updated) => {
-            const res = await fetch(`/api/admin/skills/skills/${titleId}/${updated.id}`, {
+            const res = (await fetch(`/api/admin/skills/skills/${titleId}/${updated.id}`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(updated),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setSelectedSkill(null);
@@ -512,11 +521,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           }}
           onClose={() => setIsAddingEffect(false)}
           onSave={async (item) => {
-            const res = await fetch(`/api/admin/skills/effects/${titleId}`, {
+            const res = (await fetch(`/api/admin/skills/effects/${titleId}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(item),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setIsAddingEffect(false);
@@ -535,11 +544,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           initialData={selectedEffect}
           onClose={() => setSelectedEffect(null)}
           onSave={async (updated) => {
-            const res = await fetch(`/api/admin/skills/effects/${titleId}/${updated.id}`, {
+            const res = (await fetch(`/api/admin/skills/effects/${titleId}/${updated.id}`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(updated),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setSelectedEffect(null);
@@ -558,8 +567,8 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           title="新規スキルツリー (DAG) 登録"
           skillsList={skillsList}
           initialData={{
-            id: `tree_${Date.now()}`,
-            graphKey: "new_dag_tree",
+            id: `tree_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            graphKey: `tree_${Math.random().toString(36).substring(2, 7)}`,
             name: "新しいDAGツリー",
             description: "ツリーの説明",
             tags: ["new"],
@@ -570,11 +579,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           }}
           onClose={() => setIsAddingTree(false)}
           onSave={async (item) => {
-            const res = await fetch(`/api/admin/skills/trees/${titleId}`, {
+            const res = (await fetch(`/api/admin/skills/trees/${titleId}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(item),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setIsAddingTree(false);
@@ -596,11 +605,11 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           initialData={editingTree}
           onClose={() => setEditingTree(null)}
           onSave={async (updated) => {
-            const res = await fetch(`/api/admin/skills/trees/${titleId}`, {
+            const res = (await fetch(`/api/admin/skills/trees/${titleId}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(updated),
-            }).then((r) => r.json());
+            }).then((r) => r.json())) as ApiResponse;
 
             if (res.success) {
               setEditingTree(null);
@@ -878,7 +887,7 @@ function TreeEditModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-[1500px] w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-200">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-375 w-full max-h-[96vh] flex flex-col overflow-hidden border border-slate-200">
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-slate-900">{title}</h2>
@@ -981,7 +990,7 @@ function TreeEditModal({
           <div className="flex-1 min-w-0 p-4 bg-slate-100/60 flex flex-col">
             <div
               ref={canvasRef}
-              className="relative flex-1 w-full rounded-2xl overflow-hidden border border-slate-300 shadow-inner bg-[#fbfbfd] min-h-[520px]"
+              className="relative flex-1 w-full rounded-2xl overflow-hidden border border-slate-300 shadow-inner bg-[#fbfbfd] min-h-130"
               style={{
                 backgroundImage: "radial-gradient(circle at 1px 1px, #d7dbe7 1px, transparent 0)",
                 backgroundSize: "28px 28px",
@@ -1054,7 +1063,7 @@ function TreeEditModal({
                     onClick={() => setSelectedNodeKey(node.nodeKey)}
                   >
                     <div
-                      className={`w-[68px] h-[68px] rounded-xl border-2 flex items-center justify-center text-3xl shadow-md cursor-grab active:cursor-grabbing select-none transition relative ${
+                      className={`w-17 h-17 rounded-xl border-2 flex items-center justify-center text-3xl shadow-md cursor-grab active:cursor-grabbing select-none transition relative ${
                         selected
                           ? "ring-4 ring-indigo-300 border-indigo-600 bg-white"
                           : isRoot
@@ -1077,10 +1086,10 @@ function TreeEditModal({
                       )}
                     </div>
                     <div className="mt-1 text-center">
-                      <div className={`text-[10px] font-semibold max-w-[96px] truncate ${selected ? "text-indigo-700" : "text-slate-700"}`}>
+                      <div className={`text-[10px] font-semibold max-w-24 truncate ${selected ? "text-indigo-700" : "text-slate-700"}`}>
                         {node.name}
                       </div>
-                      <div className="text-[9px] text-slate-400 font-mono max-w-[96px] truncate">
+                      <div className="text-[9px] text-slate-400 font-mono max-w-24 truncate">
                         {linkedSkill ? linkedSkill.skillKey : "unlinked"}
                       </div>
                     </div>

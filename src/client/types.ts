@@ -1,4 +1,8 @@
-// 複数の画面で共有する型定義
+export interface GlobalSettings {
+  isUseR2: boolean;
+  privateBucket: string | null;
+  publicBucket: string | null;
+}
 import type { t } from "./lib/t";
 
 /** 表示言語に対応した翻訳辞書の型 */

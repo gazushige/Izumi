@@ -4,7 +4,7 @@ import { createAuth, type Env } from "./auth";
 import { createDb } from "./db";
 import { user } from "./db/auth-schema";
 import { players, playerBans, virtualCurrencies } from "./db/game-schema";
-import { eq, desc, and, isNull } from "drizzle-orm";
+import { eq, and, isNull } from "drizzle-orm";
 import { adminOnly } from "./middleware/admin";
 import { requirePermission } from "./middleware/require-permission";
 
