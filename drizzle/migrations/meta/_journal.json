@@ -78,6 +78,20 @@
       "when": 1797918936124,
       "tag": "0010_crazy_blue_marvel",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797939624790,
+      "tag": "0011_small_molly_hayes",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797941803253,
+      "tag": "0012_faulty_adam_warlock",
+      "breakpoints": true
     }
   ]
 }

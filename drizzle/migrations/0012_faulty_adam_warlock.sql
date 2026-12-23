@@ -1,0 +1,1 @@
+ALTER TABLE `level_tables` DROP COLUMN `param_defs`;

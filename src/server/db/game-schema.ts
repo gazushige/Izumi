@@ -147,7 +147,26 @@ export const virtualCurrencyTransactions = sqliteTable(
     uniqueIndex("vc_tx_idempotency_idx").on(table.playerId, table.idempotencyKey),
   ]
 );
-
+/**
+ * 2.1 パラメータパターンマスタ (Params Patterns)
+ * 同じパラメーターの定義（LevelParamDefDTO[]）の組み合わせをタイトル単位で使い回すため。
+ */
+export const paramsPatterns = sqliteTable(
+  "params_patterns",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    patternKey: text("pattern_key").notNull(), // パターン識別キー (例: "standard_rpg_stats")
+    name: text("name").notNull(), // パターン名
+    description: text("description"),
+    paramDefs: text("param_defs").default("[]").notNull(), // JSON: LevelParamDefDTO[]
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("params_patterns_title_key_idx").on(table.titleId, table.patternKey),
+  ]
+);
 // ===========================================================================
 // Level (マスタ: レベルテーブル)
 // ===========================================================================
@@ -173,7 +192,9 @@ export const levelTables = sqliteTable(
     description: text("description"),
     maxLevel: integer("max_level").notNull(),
     tags: text("tags").default("[]").notNull(), // JSON: string[]
-    paramDefs: text("param_defs").default("[]").notNull(), // JSON: LevelParamDefDTO[]
+    paramsPatternId: text("params_pattern_id").references(() => paramsPatterns.id, {
+      onDelete: "set null",
+    }), // 共通パラメータパターン参照
     version: integer("version").default(1).notNull(),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
@@ -188,6 +209,7 @@ export const levelTables = sqliteTable(
  * 3.6. レベルテーブル行
  * 行単位で持つことで、(table_id, level) の直接参照と、
  * 経験値からのレベル判定 (cumulative_exp <= exp の最大 level) を索引で行える。
+ * パラメータ定義 (`params`) は親の level_tables -> paramsPatterns で一元管理するため、行テーブルからは重複を排除。
  */
 export const levelTableRows = sqliteTable(
   "level_table_rows",
@@ -197,7 +219,7 @@ export const levelTableRows = sqliteTable(
       .references(() => levelTables.id, { onDelete: "cascade" }),
     level: integer("level").notNull(), // 1 始まり
     cumulativeExp: integer("cumulative_exp").notNull(), // 到達に必要な累積経験値 (level 1 は 0)
-    params: text("params").default("{}").notNull(), // JSON: Record<string, number>
+    params: text("params").default("{}").notNull(), // JSON: Record<string, number> (パターン定義に基づく各レベルの実値)
     effects: text("effects"), // JSON: LevelEffectDTO[] | NULL (通常は NULL)
   },
   (table) => [
@@ -903,7 +925,15 @@ export const virtualCurrencyTransactionsRelations = relations(virtualCurrencyTra
   }),
 }));
 
-export const levelTablesRelations = relations(levelTables, ({ many }) => ({
+export const paramsPatternsRelations = relations(paramsPatterns, ({ many }) => ({
+  levelTables: many(levelTables),
+}));
+
+export const levelTablesRelations = relations(levelTables, ({ one, many }) => ({
+  paramsPattern: one(paramsPatterns, {
+    fields: [levelTables.paramsPatternId],
+    references: [paramsPatterns.id],
+  }),
   rows: many(levelTableRows),
 }));
 

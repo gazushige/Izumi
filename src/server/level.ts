@@ -1,11 +1,88 @@
 import { Hono } from "hono";
 import { type Env } from "./auth";
 import { createDb } from "./db";
-import { levelTables, levelTableRows, effectData } from "./db/game-schema";
+import { levelTables, levelTableRows, effectData, paramsPatterns } from "./db/game-schema";
 import { eq } from "drizzle-orm";
 import { requirePermission } from "./middleware/require-permission";
 
 export const levelAdminApi = new Hono<{ Bindings: Env }>();
+
+// 0. Params Patterns 取得 (タイトル単位)
+levelAdminApi.get("/params-patterns/:titleId", requirePermission("contents", "read"), async (c) => {
+  const titleId = c.req.param("titleId");
+  const db = createDb(c.env.DB);
+  try {
+    const rows = await db.select().from(paramsPatterns).where(eq(paramsPatterns.titleId, titleId)).all();
+    const patterns = rows.map((p) => {
+      let paramDefs: any[] = [];
+      try {
+        if (p.paramDefs) paramDefs = JSON.parse(p.paramDefs);
+      } catch {}
+      return {
+        id: p.id,
+        titleId: p.titleId,
+        patternKey: p.patternKey,
+        name: p.name,
+        description: p.description || "",
+        paramDefs,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      };
+    });
+    return c.json({ success: true, patterns });
+  } catch (err: any) {
+    return c.json({ success: true, patterns: [], error: err?.message });
+  }
+});
+
+// 0.5. Params Pattern 保存 (作成・更新)
+levelAdminApi.post("/params-patterns/:titleId", requirePermission("contents", "update"), async (c) => {
+  const titleId = c.req.param("titleId");
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body || !body.patternKey || !body.name) return c.json({ error: "Invalid payload" }, 400);
+
+  const db = createDb(c.env.DB);
+  const patternId = body.id || `pp_${Date.now()}`;
+
+  try {
+    const existing = await db.select().from(paramsPatterns).where(eq(paramsPatterns.id, patternId)).get();
+
+    if (existing) {
+      await db.update(paramsPatterns).set({
+        patternKey: body.patternKey,
+        name: body.name,
+        description: body.description || "",
+        paramDefs: JSON.stringify(body.paramDefs || []),
+        updatedAt: Date.now(),
+      }).where(eq(paramsPatterns.id, patternId)).run();
+    } else {
+      await db.insert(paramsPatterns).values({
+        id: patternId,
+        titleId,
+        patternKey: body.patternKey,
+        name: body.name,
+        description: body.description || "",
+        paramDefs: JSON.stringify(body.paramDefs || []),
+      }).run();
+    }
+
+    return c.json({ success: true, id: patternId });
+  } catch (err: any) {
+    return c.json({ error: err?.message || "Failed to save params pattern" }, 500);
+  }
+});
+
+// 0.6. Params Pattern 削除
+levelAdminApi.delete("/params-patterns/:id", requirePermission("contents", "delete"), async (c) => {
+  const id = c.req.param("id");
+  const db = createDb(c.env.DB);
+  try {
+    await db.delete(paramsPatterns).where(eq(paramsPatterns.id, id)).run();
+    return c.json({ success: true });
+  } catch (err: any) {
+    return c.json({ error: err?.message || "Failed to delete params pattern" }, 500);
+  }
+});
 
 // 1. Level Tables 取得 (タイトル単位)
 levelAdminApi.get("/level-tables/:titleId", requirePermission("contents", "read"), async (c) => {
@@ -15,7 +92,7 @@ levelAdminApi.get("/level-tables/:titleId", requirePermission("contents", "read"
   try {
     const tables = await db.select().from(levelTables).where(eq(levelTables.titleId, titleId)).all();
     
-    // 各テーブルの行 (rows) と Effect ID などを組み立て
+    // 各テーブルの行 (rows) と パターン定義 などを組み立て
     const result = [];
     for (const tbl of tables) {
       const rows = await db.select().from(levelTableRows).where(eq(levelTableRows.tableId, tbl.id)).all();
@@ -42,11 +119,6 @@ levelAdminApi.get("/level-tables/:titleId", requirePermission("contents", "read"
         };
       });
 
-      let paramDefs: any[] = [];
-      try {
-        if (tbl.paramDefs) paramDefs = JSON.parse(tbl.paramDefs);
-      } catch {}
-
       let tags: string[] = [];
       try {
         if (tbl.tags) tags = JSON.parse(tbl.tags);
@@ -60,10 +132,10 @@ levelAdminApi.get("/level-tables/:titleId", requirePermission("contents", "read"
         description: tbl.description || "",
         maxLevel: tbl.maxLevel,
         version: tbl.version,
+        paramsPatternId: tbl.paramsPatternId || null,
         createdAt: tbl.createdAt,
         updatedAt: tbl.updatedAt,
         tags,
-        paramDefs,
         rows: parsedRows,
       });
     }
@@ -93,8 +165,9 @@ levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "upda
         description: body.description,
         maxLevel: body.maxLevel,
         tags: JSON.stringify(body.tags || []),
-        paramDefs: JSON.stringify(body.paramDefs || []),
+        paramsPatternId: body.paramsPatternId || null,
         version: body.version || 1,
+        updatedAt: Date.now(),
       }).where(eq(levelTables.id, tableId)).run();
 
       // 既存行を削除して再登録
@@ -107,7 +180,7 @@ levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "upda
         description: body.description || "",
         maxLevel: body.maxLevel || 1,
         tags: JSON.stringify(body.tags || []),
-        paramDefs: JSON.stringify(body.paramDefs || []),
+        paramsPatternId: body.paramsPatternId || null,
         version: body.version || 1,
       }).run();
     }
