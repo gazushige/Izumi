@@ -1,0 +1,1 @@
+ALTER TABLE `game_titles` ADD `max_players` integer DEFAULT 1 NOT NULL;

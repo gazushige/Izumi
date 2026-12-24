@@ -94,7 +94,7 @@ HttpOnly Cookieによるセッション認証を標準とする(同一オリジ�
 
 ## 4.4 UserとPlayerの分離
 
-Better AuthのUserとゲーム内Playerは別の概念とする。認証情報とゲームデータを直接結び付けず、ゲーム内では独自のPlayer IDを使う。基本関係は「Better Auth User 1 : N Game Player」で、**タイトルごとに1 Player**(`(title_id, user_id)` 一意)。PlayerはInventory・VirtualCurrency・Skill・User Data・Mission・Achievement・Guildなどを所有する主体(アクター)である。認証プロバイダーを将来変更しても、Player IDとゲームデータを維持できる構造にする。
+Better AuthのUserとゲーム内Playerは別の概念とする。認証情報とゲームデータを直接結び付けず、ゲーム内では独自のPlayer IDを使う。基本関係は「Better Auth User 1 : N Game Player」で、**同一タイトル・同一アカウントで複数Playerを許可**する（`(title_id, user_id)` は一意にしない）。PlayerはInventory・VirtualCurrency・Skill・User Data・Mission・Achievement・Guildなどを所有する主体(アクター)である。認証プロバイダーを将来変更しても、Player IDとゲームデータを維持できる構造にする。
 
 ## 4.5 アカウント連携
 
@@ -412,3 +412,4 @@ WebSocketによるリアルタイム通信(チャット、マッチング、ロ�
 | 日付 | 内容 |
 |---|---|
 | 2026-12-17 | 内容を圧縮。現行データモデル(Item統合、LevelTable、VirtualCurrencyの分離、User Dataの権限2軸、PlayerBan履歴、Player 1:N、`auth-schema.ts` 不変)を反映。保守ルールと「(暫定)」表記を追加。 |
+| 2026-12-24 | 同一タイトル・同一アカウントで複数Playerを許可する方針に変更（`(title_id,user_id)` の一意制約を撤廃）。`/api/v1` にプレイヤー作成/ソフトデリートAPIを追加。 |

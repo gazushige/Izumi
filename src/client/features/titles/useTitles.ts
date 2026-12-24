@@ -10,7 +10,7 @@ const PLACEHOLDER: GameTitle = {
   id: "default", name: "Loading...", environment: "Development",
   activePlayersToday: 0, totalRegisteredPlayers: 0, activeEndpoints: 0,
   serverStatus: "Normal", masterVersion: "1.0.0", dbUsage: "0 MB",
-  apiKeys: [], dateResetHourUtc: 0,
+  apiKeys: [], dateResetHourUtc: 0, maxPlayers: 1,
   titleData: []
 };
 
@@ -71,15 +71,16 @@ export function useTitles(userId: string | undefined) {
     return null;
   };
 
-  /** 選択中のタイトルの名称・環境・APIキー一覧・日付切り替え時刻を更新する */
+  /** 選択中のタイトルの名称・環境・APIキー一覧・日付切り替え時刻・最大プレイヤー数を更新する */
   const updateTitle = async (
     name: string,
     environment: string,
     apiKeys: ApiKeyItem[],
     dateResetHourUtc: number,
+    maxPlayers: number,
     titleData: Array<{ id: string; key: string; value: string; readPermission: string }>
   ) => {
-    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys, dateResetHourUtc, titleData });
+    const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys, dateResetHourUtc, maxPlayers, titleData });
     if (!res) return "Failed to update title";
     const data = (await res.json()) as { title?: RawTitle };
     if (data.title) {

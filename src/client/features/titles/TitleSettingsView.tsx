@@ -11,7 +11,7 @@ interface Props {
   title: GameTitle;
   myRole: AccountRole;
   /** 保存。成功なら null、失敗ならエラーメッセージを返す */
-  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number, titleData: Array<{ id: string; key: string; value: string; readPermission: string }>) => Promise<string | null>;
+  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number, maxPlayers: number, titleData: Array<{ id: string; key: string; value: string; readPermission: string }>) => Promise<string | null>;
   onDeleteClick: () => void;
 }
 
@@ -25,6 +25,7 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   const [name, setName] = useState(title.name);
   const [env, setEnv] = useState(title.environment);
   const [dateResetHour, setDateResetHour] = useState<number>(title.dateResetHourUtc ?? 0);
+  const [maxPlayers, setMaxPlayers] = useState<number>(title.maxPlayers ?? 1);
   const [titleDataEntries, setTitleDataEntries] = useState(title.titleData ?? []);
 
   const { keys, canManage, addKey, updateKey, deleteKey } = useApiKeys(title.apiKeys, myRole);
@@ -32,7 +33,8 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   const [editingKey, setEditingKey] = useState<ApiKeyItem | null>(null);
 
   const handleSave = async () => {
-    const error = await onSave(name, env, keys, dateResetHour, titleDataEntries);
+    const safeMaxPlayers = Number.isFinite(maxPlayers) && maxPlayers >= 1 ? Math.floor(maxPlayers) : 1;
+    const error = await onSave(name, env, keys, dateResetHour, safeMaxPlayers, titleDataEntries);
     alert(error ?? "Title settings updated successfully!");
   };
 
@@ -203,6 +205,20 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className={LABEL}>同一アカウントの最大プレイヤー数 (Max Players / Account)</label>
+            <p className="text-xs text-slate-500 mb-1.5">同一タイトル・同一アカウントで作成できるプレイヤー数の上限（デフォルト: 1）</p>
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              step={1}
+              value={maxPlayers}
+              onChange={(e) => setMaxPlayers(Number(e.target.value))}
+              className={INPUT}
+            />
           </div>
 
           <div className="border-t border-slate-200 pt-6">

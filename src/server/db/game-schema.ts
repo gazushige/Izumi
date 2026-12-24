@@ -35,7 +35,7 @@ const updatedAtCol = () =>
 // ===========================================================================
 
 /**
- * 1. プレイヤーテーブル (Better Auth User と 1:N。タイトルごとに 1 プレイヤー)
+ * 1. プレイヤーテーブル (Better Auth User と 1:N。同一タイトル・同一アカウントで複数プレイヤーを許可)
  * レベル定義は level_tables (tableKey = "player") を参照する。
  * BAN 状態は player_bans から導出する (旧 banned / ban_reason は廃止)。
  */
@@ -55,7 +55,7 @@ export const players = sqliteTable(
   },
   (table) => [
     index("players_user_id_idx").on(table.userId),
-    uniqueIndex("players_title_user_idx").on(table.titleId, table.userId),
+    index("players_title_user_idx").on(table.titleId, table.userId),
   ]
 );
 
@@ -373,6 +373,7 @@ export const gameTitles = sqliteTable("game_titles", {
   masterVersion: text("master_version").default("v1.0.0").notNull(),
   apiKeys: text("api_keys").default("[]").notNull(), // JSON: ApiKeyItem[] (id, name, secretKey, role, expiry)
   dateResetHourUtc: integer("date_reset_hour_utc").default(0).notNull(), // 日付切り替え時刻 (UTC 0-23時、デフォルト0)
+  maxPlayers: integer("max_players").default(1).notNull(), // 同一タイトル・同一アカウントで作成可能なプレイヤー数の上限（デフォルト1）
   createdAt: createdAtCol(),
   updatedAt: updatedAtCol(),
 });

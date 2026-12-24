@@ -23,6 +23,7 @@ export interface GameTitle {
   masterVersion: string;
   apiKeys: ApiKeyItem[];
   dateResetHourUtc: number;
+  maxPlayers: number;
   titleData: Array<{ id: string; key: string; value: string; readPermission: string }>;
 }
 

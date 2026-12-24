@@ -13,6 +13,17 @@ export interface DBPlayer {
   level: number;
   gold: number;
   gems: number;
+  guild: { id: string; name: string; role: string } | null;
+}
+
+interface FriendRelation {
+  id: string;
+  other_player_id: string;
+  other_display_name: string;
+  status: "Pending" | "Accepted" | "Blocked";
+  direction: "outgoing" | "incoming";
+  created_at: string;
+  updated_at: string;
 }
 
 export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
@@ -22,9 +33,12 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [selectedPlayer, setSelectedPlayer] = useState<DBPlayer | null>(null);
-  const [activeTab, setActiveTab] = useState<"info" | "inventory" | "economy" | "userdata">("info");
+  const [activeTab, setActiveTab] = useState<"info" | "inventory" | "economy" | "userdata" | "friends">("info");
   const [notification, setNotification] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [friends, setFriends] = useState<FriendRelation[]>([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [friendsError, setFriendsError] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setNotification(msg);
@@ -52,6 +66,30 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
   useEffect(() => {
     fetchPlayers();
   }, [titleId]);
+
+  const fetchFriends = async (playerId: string) => {
+    setFriendsLoading(true);
+    setFriendsError(null);
+    try {
+      const res = await fetch(`/api/admin/players/${playerId}/friends`);
+      const data = await res.json() as { success?: boolean; friends?: FriendRelation[]; error?: string };
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to load friends");
+      }
+      setFriends(data.friends || []);
+    } catch (err: any) {
+      setFriends([]);
+      setFriendsError(err.message || "Failed to load friends");
+    } finally {
+      setFriendsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedPlayer && activeTab === "friends") {
+      fetchFriends(selectedPlayer.user_id);
+    }
+  }, [selectedPlayer?.user_id, activeTab]);
 
   // ② プレイヤーのステータス変更（BAN / Suspend / Active）
   const handleStatusChange = async (playerId: string, newStatus: DBPlayer["status"]) => {
@@ -205,7 +243,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                   filteredPlayers.map((player) => (
                     <tr
                       key={player.user_id}
-                      onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); }}
+                      onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); setFriends([]); setFriendsError(null); }}
                       className="hover:bg-blue-50/40 transition cursor-pointer group"
                     >
                       <td className="py-3 px-4">
@@ -237,7 +275,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                       <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-2">
                           <button
-                            onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); }}
+                            onClick={() => { setSelectedPlayer(player); setActiveTab("info"); setShowDeleteConfirm(false); setFriends([]); setFriendsError(null); }}
                             className="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-xs font-medium transition"
                           >
                             Details
@@ -331,6 +369,14 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
               >
                 User Data (KV)
               </button>
+              <button
+                onClick={() => setActiveTab("friends")}
+                className={`pb-3 font-medium border-b-2 transition ${
+                  activeTab === "friends" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Friends
+              </button>
             </div>
 
             {/* モーダルコンテンツ */}
@@ -370,6 +416,17 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                         <div className="flex justify-between">
                           <span className="text-slate-500">Last Login:</span>
                           <span className="font-mono text-xs text-slate-700">{selectedPlayer.last_login_at}</span>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                          <span className="text-slate-500">Guild:</span>
+                          {selectedPlayer.guild ? (
+                            <span className="font-medium text-slate-800 text-right">
+                              {selectedPlayer.guild.name}
+                              <span className="ml-2 text-xs text-slate-500">({selectedPlayer.guild.role})</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Not in a guild</span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -491,6 +548,108 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                       last_checkpoint: "stage_1",
                     }, null, 2)}</pre>
                   </div>
+                </div>
+              )}
+
+              {activeTab === "friends" && (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-700">Friend Relationships (Read-only)</div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        View-only. Admins do not intervene in player relationships. If either player is deleted, the friend relation is removed automatically (cascade).
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => fetchFriends(selectedPlayer.user_id)}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+
+                  {friendsLoading ? (
+                    <div className="py-10 text-center text-slate-400 animate-pulse">Loading friend relations...</div>
+                  ) : friendsError ? (
+                    <div className="p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm">{friendsError}</div>
+                  ) : friends.length === 0 ? (
+                    <div className="py-10 text-center text-slate-400 border border-slate-200 rounded-xl bg-slate-50">
+                      No friend relations found for this player.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                          <div className="text-[11px] font-semibold text-emerald-700 uppercase">Mutual</div>
+                          <div className="text-lg font-bold text-emerald-900">{friends.filter((f) => f.status === "Accepted").length}</div>
+                        </div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                          <div className="text-[11px] font-semibold text-amber-700 uppercase">Pending (Sent)</div>
+                          <div className="text-lg font-bold text-amber-900">{friends.filter((f) => f.status === "Pending" && f.direction === "outgoing").length}</div>
+                        </div>
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                          <div className="text-[11px] font-semibold text-blue-700 uppercase">Pending (Received)</div>
+                          <div className="text-lg font-bold text-blue-900">{friends.filter((f) => f.status === "Pending" && f.direction === "incoming").length}</div>
+                        </div>
+                        <div className="bg-slate-100 border border-slate-200 rounded-lg p-3">
+                          <div className="text-[11px] font-semibold text-slate-600 uppercase">Blocked</div>
+                          <div className="text-lg font-bold text-slate-800">{friends.filter((f) => f.status === "Blocked").length}</div>
+                        </div>
+                      </div>
+
+                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                        <table className="w-full text-left text-sm">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase">
+                            <tr>
+                              <th className="py-2.5 px-4">Other Player</th>
+                              <th className="py-2.5 px-4">Status</th>
+                              <th className="py-2.5 px-4">Direction</th>
+                              <th className="py-2.5 px-4">Created</th>
+                              <th className="py-2.5 px-4">Updated</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {friends.map((f) => {
+                              const label =
+                                f.status === "Accepted"
+                                  ? "Mutual (Accepted)"
+                                  : f.status === "Pending" && f.direction === "outgoing"
+                                    ? "Pending (Sent by this player)"
+                                    : f.status === "Pending" && f.direction === "incoming"
+                                      ? "Pending (Received)"
+                                      : f.status === "Blocked" && f.direction === "outgoing"
+                                        ? "Blocked (by this player)"
+                                        : "Blocked (by other player)";
+                              const badgeClass =
+                                f.status === "Accepted"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : f.status === "Pending"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-slate-200 text-slate-700";
+                              return (
+                                <tr key={f.id} className="hover:bg-slate-50">
+                                  <td className="py-2.5 px-4">
+                                    <div className="font-medium text-slate-800">{f.other_display_name}</div>
+                                    <div className="text-xs font-mono text-slate-400">{f.other_player_id}</div>
+                                  </td>
+                                  <td className="py-2.5 px-4">
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClass}`}>
+                                      {label}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-xs text-slate-600">
+                                    {f.direction === "outgoing" ? "This player → Other" : "Other → This player"}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-xs font-mono text-slate-500">{f.created_at}</td>
+                                  <td className="py-2.5 px-4 text-xs font-mono text-slate-500">{f.updated_at}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

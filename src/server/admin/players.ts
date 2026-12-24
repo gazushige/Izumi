@@ -3,8 +3,8 @@ import type { Context } from "hono";
 import { createAuth, type Env } from "../auth";
 import { createDb } from "../db";
 import { user } from "../db/auth-schema";
-import { players, playerBans, virtualCurrencies } from "../db/game-schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { players, playerBans, virtualCurrencies, friends, guildMembers, guilds } from "../db/game-schema";
+import { eq, and, isNull, or, inArray } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
 
@@ -69,6 +69,18 @@ playersAdminApi.get("/:titleId", requirePermission("users", "read"), async (c) =
         status = activeBan.expiresAt ? "suspended" : "banned";
       }
 
+      // 所属ギルド (1プレイヤーにつき最大1ギルド)
+      const membership = await db
+        .select({
+          guildId: guildMembers.guildId,
+          guildName: guilds.name,
+          role: guildMembers.role,
+        })
+        .from(guildMembers)
+        .innerJoin(guilds, eq(guildMembers.guildId, guilds.id))
+        .where(eq(guildMembers.playerId, player.id))
+        .get();
+
       return {
         account_id: u.id,
         user_id: player.id, // 独自の Player ID
@@ -81,6 +93,9 @@ playersAdminApi.get("/:titleId", requirePermission("users", "read"), async (c) =
         level: 1, // TODO: レベルテーブル連携時に反映
         gold: goldRecord ? goldRecord.freeBalance + goldRecord.paidBalance : 0,
         gems: gemRecord ? gemRecord.paidBalance + gemRecord.freeBalance : 0,
+        guild: membership
+          ? { id: membership.guildId, name: membership.guildName, role: membership.role }
+          : null,
       };
     })
   );
@@ -88,7 +103,55 @@ playersAdminApi.get("/:titleId", requirePermission("users", "read"), async (c) =
   return c.json({ success: true, players: result });
 });
 
-// 2. プレイヤーのステータス変更 (Active / Suspended / Banned) - 要 senior_staff 以上
+// 2. プレイヤーのフレンド関係一覧 (閲覧のみ・管理者は介入しない)
+playersAdminApi.get("/:playerId/friends", requirePermission("users", "read"), async (c) => {
+  const playerId = c.req.param("playerId");
+  const db = createDb(c.env.DB);
+
+  const player = await db.select({ id: players.id }).from(players).where(eq(players.id, playerId)).get();
+  if (!player) return c.json({ error: "Player not found" }, 404);
+
+  const rows = await db
+    .select({
+      id: friends.id,
+      requesterId: friends.requesterId,
+      addresseeId: friends.addresseeId,
+      status: friends.status,
+      createdAt: friends.createdAt,
+      updatedAt: friends.updatedAt,
+    })
+    .from(friends)
+    .where(or(eq(friends.requesterId, playerId), eq(friends.addresseeId, playerId)))
+    .all();
+
+  const otherIds = [...new Set(rows.map((r) => (r.requesterId === playerId ? r.addresseeId : r.requesterId)))];
+  const otherPlayers = otherIds.length > 0
+    ? await db
+        .select({ id: players.id, displayName: players.displayName })
+        .from(players)
+        .where(inArray(players.id, otherIds))
+        .all()
+    : [];
+  const nameById = new Map(otherPlayers.map((p) => [p.id, p.displayName]));
+
+  const result = rows.map((r) => {
+    const outgoing = r.requesterId === playerId;
+    const otherId = outgoing ? r.addresseeId : r.requesterId;
+    return {
+      id: r.id,
+      other_player_id: otherId,
+      other_display_name: nameById.get(otherId) ?? "(Unknown player)",
+      status: r.status as "Pending" | "Accepted" | "Blocked",
+      direction: outgoing ? ("outgoing" as const) : ("incoming" as const),
+      created_at: r.createdAt ? new Date(r.createdAt).toISOString().replace("T", " ").substring(0, 19) : "",
+      updated_at: r.updatedAt ? new Date(r.updatedAt).toISOString().replace("T", " ").substring(0, 19) : "",
+    };
+  });
+
+  return c.json({ success: true, friends: result });
+});
+
+// 3. プレイヤーのステータス変更 (Active / Suspended / Banned) - 要 senior_staff 以上
 playersAdminApi.put("/:playerId/status", requirePermission("users", "update"), async (c) => {
   const actor = await getActor(c);
   if (!actor || (actor.role !== "root" && actor.role !== "senior_staff")) {
@@ -131,7 +194,7 @@ playersAdminApi.put("/:playerId/status", requirePermission("users", "update"), a
   return c.json({ success: true });
 });
 
-// 3. プレイヤーのハードデリート (法的トラブル・ユーザーからの完全削除要請等のための非常用) - root のみ
+// 4. プレイヤーのハードデリート (法的トラブル・ユーザーからの完全削除要請等のための非常用) - root のみ
 playersAdminApi.delete("/:playerId", requirePermission("users", "delete"), async (c) => {
   const actor = await getActor(c);
   if (!actor || actor.role !== "root") {

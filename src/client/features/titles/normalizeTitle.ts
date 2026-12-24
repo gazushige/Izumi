@@ -21,6 +21,7 @@ export interface RawTitle {
   masterVersion?: string;
   apiKeys?: unknown;
   dateResetHourUtc?: unknown;
+  maxPlayers?: unknown;
   titleData?: unknown;
   stats?: RawStats | null;
 }
@@ -61,6 +62,7 @@ export function normalizeTitle(raw: RawTitle): GameTitle {
     masterVersion: str(raw.masterVersion, "-"),
     apiKeys,
     dateResetHourUtc: typeof raw.dateResetHourUtc === "number" && Number.isFinite(raw.dateResetHourUtc) ? raw.dateResetHourUtc : 0,
+    maxPlayers: typeof raw.maxPlayers === "number" && Number.isFinite(raw.maxPlayers) && raw.maxPlayers >= 1 ? Math.floor(raw.maxPlayers) : 1,
     titleData,
     // 未計測（stats が null）のときは、正常と誤認させないよう "-" を表示する
     activePlayersToday: num(s.activePlayersToday),
