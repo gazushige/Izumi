@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { createDb } from "./db";
-import type { Env } from "./auth";
-import { skills, effectData, dagGraphs, dagNodes, dagEdges } from "./db/game-schema";
+import { createDb } from "../db";
+import type { Env } from "../auth";
+import { skills, effectData, dagGraphs, dagNodes, dagEdges } from "../db/game-schema";
 import { eq, and, desc } from "drizzle-orm";
-import { adminOnly } from "./middleware/admin";
-import { requirePermission } from "./middleware/require-permission";
+import { adminOnly } from "../middleware/admin";
+import { requirePermission } from "../middleware/require-permission";
 
 export const skillsAdminApi = new Hono<{ Bindings: Env }>();
 

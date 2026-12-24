@@ -1,14 +1,14 @@
-import { Hono } from "hono";
+
 import { sign } from "hono/jwt";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 
-import { createAuth, type Env } from "./auth";
-import { createDb } from "./db";
-import { players, gameTitles, session as authSession } from "./db/schema";
+import { createAuth, type Env } from "../auth";
+import { createDb } from "../db";
+import { players, gameTitles, session as authSession } from "../db/schema";
+import { Hono } from "hono";
 
-// 公開API (/api/v1)
-export const gameApi = new Hono<{ Bindings: Env }>();
+export const signApi=new Hono<{ Bindings: Env }>();
 
 const CUSTOM_ID_DOMAIN = "customid.internal";
 
@@ -223,7 +223,7 @@ const signInBodySchema = z.object({
 
 // 新規アカウント作成（匿名 / CustomID方式）
 // サーバー側で UUIDv4 の customId を発行する。customId は ID+Password 相当の秘密情報。
-gameApi.post("/signup", async (c) => {
+signApi.post("/signup", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = signUpBodySchema.safeParse(body);
   if (!parsed.success) {
@@ -295,7 +295,7 @@ gameApi.post("/signup", async (c) => {
 });
 
 // 既存アカウントにログイン（CustomID方式）
-gameApi.post("/signin", async (c) => {
+signApi.post("/signin", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = signInBodySchema.safeParse(body);
   if (!parsed.success) {

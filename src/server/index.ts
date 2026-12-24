@@ -4,12 +4,12 @@ import { createDb } from "./db";
 import { user } from "./db/auth-schema";
 import {  eq } from "drizzle-orm";
 
-import { adminApi } from "./admin";
+import { adminApi } from "./admin/admin";
 import { gameApi } from "./api";
-import { playersAdminApi } from "./players";
-import { masterAdminApi } from "./master";
-import { levelAdminApi } from "./level";
-import { skillsAdminApi } from "./skills";
+import { playersAdminApi } from "./admin/players";
+import { masterAdminApi } from "./admin/master";
+import { levelAdminApi } from "./admin/level";
+import { skillsAdminApi } from "./admin/skills";
 
 const app = new Hono<{ Bindings: Env }>();
 

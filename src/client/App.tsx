@@ -78,7 +78,7 @@ export default function App() {
 
   // データ取得は App で保持し、画面を切り替えても再取得しない
   const titlesApi = useTitles(session?.user.id);
-  const { accounts, updateRole } = useAccounts(session?.user.id);
+  const { accounts, updateRole, softDeleteAccount, restoreAccount, hardDeleteAccount } = useAccounts(session?.user.id);
   const { titles, currentTitle } = titlesApi;
 
   if (isPending) {
@@ -121,7 +121,18 @@ export default function App() {
           </div>
         );
       case "accounts":
-        return <AccountsView dict={dict} accounts={accounts} myId={session.user.id} myRole={myRole} updateRole={updateRole} />;
+        return (
+          <AccountsView
+            dict={dict}
+            accounts={accounts}
+            myId={session.user.id}
+            myRole={myRole}
+            updateRole={updateRole}
+            softDeleteAccount={softDeleteAccount}
+            restoreAccount={restoreAccount}
+            hardDeleteAccount={hardDeleteAccount}
+          />
+        );
       case "settings":
         return (
           <TitleSettingsView key={currentTitle.id} dict={dict} title={currentTitle} myRole={myRole}

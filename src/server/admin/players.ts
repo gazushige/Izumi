@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { createAuth, type Env } from "./auth";
-import { createDb } from "./db";
-import { user } from "./db/auth-schema";
-import { players, playerBans, virtualCurrencies } from "./db/game-schema";
+import { createAuth, type Env } from "../auth";
+import { createDb } from "../db";
+import { user } from "../db/auth-schema";
+import { players, playerBans, virtualCurrencies } from "../db/game-schema";
 import { eq, and, isNull } from "drizzle-orm";
-import { adminOnly } from "./middleware/admin";
-import { requirePermission } from "./middleware/require-permission";
+import { adminOnly } from "../middleware/admin";
+import { requirePermission } from "../middleware/require-permission";
 
 const ROLES = ["root", "senior_staff", "staff", "user"] as const;
 type Role = (typeof ROLES)[number];

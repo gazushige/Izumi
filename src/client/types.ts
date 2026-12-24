@@ -33,7 +33,13 @@ export type AccountRole = "root" | "senior_staff" | "staff" | "user";
 export interface Account {
   id: string;
   name: string;
+  email: string;
   role: AccountRole;
+  banned: boolean;
+  banReason: string | null;
+  createdAt: number;
+  updatedAt: number;
+  authMethods: string[];
 }
 
 /** 表示言語 */

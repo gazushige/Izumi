@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { createAuth, type Env } from "./auth";
-import { createDb } from "./db";
-import { user } from "./db/auth-schema";
-import { desc, eq } from "drizzle-orm";
-import { ENVIRONMENTS } from "./DTO/game-dto";
-import { gameTitles, gameTitleStats, titleData, guilds, guildMembers, guildThreads, guildThreadResponses, players } from "./db/game-schema";
+import { createAuth, type Env } from "../auth";
+import { createDb } from "../db";
+import { user, account, passkey } from "../db/auth-schema";
+import { desc, eq, inArray } from "drizzle-orm";
+import { ENVIRONMENTS } from "../DTO/game-dto";
+import { gameTitles, gameTitleStats, titleData, guilds, guildMembers, guildThreads, guildThreadResponses, players } from "../db/game-schema";
 
-import { adminOnly } from "./middleware/admin";
-import { requirePermission } from "./middleware/require-permission";
+import { adminOnly } from "../middleware/admin";
+import { requirePermission } from "../middleware/require-permission";
 
 // 管理者専用API
 export const adminApi = new Hono<{ Bindings: Env }>();
@@ -51,9 +51,52 @@ adminApi.get(
     const users = await db.select({
       id: user.id,
       name: user.name,
+      email: user.email,
       role: user.role,
+      banned: user.banned,
+      banReason: user.banReason,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     }).from(user).all();
-    return c.json({ users });
+
+    const userIds = users.map((u) => u.id);
+    const accounts = userIds.length === 0
+      ? []
+      : await db
+          .select({ userId: account.userId, providerId: account.providerId })
+          .from(account)
+          .where(inArray(account.userId, userIds))
+          .all();
+    const passkeys = userIds.length === 0
+      ? []
+      : await db
+          .select({ userId: passkey.userId })
+          .from(passkey)
+          .where(inArray(passkey.userId, userIds))
+          .all();
+
+    const methodsByUser = new Map<string, Set<string>>();
+    for (const a of accounts) {
+      const set = methodsByUser.get(a.userId) ?? new Set<string>();
+      set.add(a.providerId);
+      methodsByUser.set(a.userId, set);
+    }
+    for (const p of passkeys) {
+      const set = methodsByUser.get(p.userId) ?? new Set<string>();
+      set.add("passkey");
+      methodsByUser.set(p.userId, set);
+    }
+
+    return c.json({
+      users: users.map((u) => ({
+        ...u,
+        role: u.role ?? "user",
+        banned: u.banned ?? false,
+        createdAt: u.createdAt instanceof Date ? u.createdAt.getTime() : Number(u.createdAt),
+        updatedAt: u.updatedAt instanceof Date ? u.updatedAt.getTime() : Number(u.updatedAt),
+        authMethods: Array.from(methodsByUser.get(u.id) ?? []),
+      })),
+    });
   }
 );
 
@@ -99,7 +142,8 @@ adminApi.put("/users/:id/role", requirePermission("users", "update"), async (c) 
   return c.json({ success: true });
 });
 
-adminApi.delete("/users/:id", requirePermission("users", "delete"), async (c) => {
+// ソフトデリート（BAN/退会/削除済み状態）: 実データは残し、無効化する
+adminApi.post("/users/:id/soft-delete", requirePermission("users", "update"), async (c) => {
   const actor = await getActor(c);
   if (!actor) return c.json({ error: "Forbidden" }, 403);
 
@@ -107,9 +151,54 @@ adminApi.delete("/users/:id", requirePermission("users", "delete"), async (c) =>
   if (targetId === actor.id) return c.json({ error: "Cannot delete self" }, 403);
 
   const db = createDb(c.env.DB);
+  const target = await db.select({ role: user.role, banned: user.banned }).from(user).where(eq(user.id, targetId)).get();
+  if (!target) return c.json({ error: "Not found" }, 404);
+  if (!canManage(actor.role, target.role ?? "user")) return c.json({ error: "Forbidden" }, 403);
+
+  await db.update(user).set({
+    banned: true,
+    banReason: target.banned ? undefined : "soft_deleted",
+    banExpires: null,
+    updatedAt: new Date(),
+  }).where(eq(user.id, targetId));
+  return c.json({ success: true });
+});
+
+// ソフトデリート解除（復元）
+adminApi.post("/users/:id/restore", requirePermission("users", "update"), async (c) => {
+  const actor = await getActor(c);
+  if (!actor) return c.json({ error: "Forbidden" }, 403);
+
+  const targetId = c.req.param("id");
+  if (targetId === actor.id) return c.json({ error: "Cannot restore self" }, 403);
+
+  const db = createDb(c.env.DB);
   const target = await db.select({ role: user.role }).from(user).where(eq(user.id, targetId)).get();
   if (!target) return c.json({ error: "Not found" }, 404);
   if (!canManage(actor.role, target.role ?? "user")) return c.json({ error: "Forbidden" }, 403);
+
+  await db.update(user).set({
+    banned: false,
+    banReason: null,
+    banExpires: null,
+    updatedAt: new Date(),
+  }).where(eq(user.id, targetId));
+  return c.json({ success: true });
+});
+
+// ハードデリート: ソフトデリート済みのアカウントのみ対象（特別措置）
+adminApi.delete("/users/:id", requirePermission("users", "update"), async (c) => {
+  const actor = await getActor(c);
+  if (!actor) return c.json({ error: "Forbidden" }, 403);
+
+  const targetId = c.req.param("id");
+  if (targetId === actor.id) return c.json({ error: "Cannot delete self" }, 403);
+
+  const db = createDb(c.env.DB);
+  const target = await db.select({ role: user.role, banned: user.banned }).from(user).where(eq(user.id, targetId)).get();
+  if (!target) return c.json({ error: "Not found" }, 404);
+  if (!canManage(actor.role, target.role ?? "user")) return c.json({ error: "Forbidden" }, 403);
+  if (!target.banned) return c.json({ error: "Soft delete required before hard delete" }, 409);
 
   await db.delete(user).where(eq(user.id, targetId));
   return c.json({ success: true });
