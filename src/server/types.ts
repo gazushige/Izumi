@@ -11,6 +11,10 @@ interface Bindings {
 
   APPLE_CLIENT_ID: string;
   APPLE_CLIENT_SECRET: string;
+
+  // Asset storage config (wrangler.jsonc vars)
+  ASSETS_ENABLED?: string; // "true" / "false"
+  R2_PUBLIC_BUCKET?: string;
 }
 
 export type AppEnv = {

@@ -37,7 +37,7 @@ export function Sidebar({ dict, open, onToggle, current, onSelect, isUseR2 }: Pr
                 if (!isDisabled) onSelect(item.key);
               }}
               disabled={isDisabled}
-              title={isDisabled ? "R2 Storage is disabled in Global Settings." : undefined}
+              title={isDisabled ? "Asset storage is disabled (configure in wrangler.jsonc)." : undefined}
               className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isDisabled
                   ? "opacity-40 cursor-not-allowed text-slate-600 hover:bg-transparent"

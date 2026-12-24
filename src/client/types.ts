@@ -1,8 +1,8 @@
-export interface GlobalSettings {
-  isUseR2: boolean;
-  privateBucket: string | null;
-  publicBucket: string | null;
+export interface AppConfig {
+  assetsEnabled: boolean;
+  r2PublicBucket: string;
 }
+
 import type { t } from "./lib/t";
 
 /** 表示言語に対応した翻訳辞書の型 */

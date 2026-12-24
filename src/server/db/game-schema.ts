@@ -843,8 +843,6 @@ export const globalSettings = sqliteTable("global_settings", {
   id: text("id").primaryKey(),
   key: text("key").notNull(),
   isUseR2:integer("isUseR2",{mode:"boolean"}).notNull().default(false),
-  privateBucket:text("privateBucket"),
-  publicBucket:text("publicBucket"),
   updatedAt: updatedAtCol(),
 }, (table) => [
   uniqueIndex("global_settings_key_language_idx").on(table.key),

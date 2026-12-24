@@ -66,5 +66,5 @@ app.route("/api/admin/master", masterAdminApi);
 app.route("/api/admin/level", levelAdminApi);
 app.route("/api/admin/skills", skillsAdminApi);
 
-app.route("/api/game", gameApi);
+app.route("/api/v1", gameApi);
 export default app;

@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { authClient } from "./lib/auth-client";
 import { t } from "./lib/t";
-import type { AccountRole, Language, GlobalSettings } from "./types";
+import type { AccountRole, Language, AppConfig } from "./types";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { useAccounts } from "./features/accounts/useAccounts";
 import { AccountsView } from "./features/accounts/AccountsView";
@@ -22,6 +22,11 @@ import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
 import type { MenuKey } from "./layout/menu";
 
+const DEFAULT_CONFIG: AppConfig = {
+  assetsEnabled: false,
+  r2PublicBucket: "",
+};
+
 export default function App() {
   const { data: session, isPending } = authClient.useSession();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -38,31 +43,34 @@ export default function App() {
     localStorage.setItem("izumi_lang", newLang);
   };
 
-  // グローバル設定 (R2 / バケット設定) の状態
-  const [globalSettings, setGlobalSettings] = useState<GlobalSettings>(() => {
-    const saved = localStorage.getItem("izumi_global_settings");
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // fallback
-      }
-    }
-    return {
-      isUseR2: true, // デフォルト有効 (必要に応じてオフに切替可能)
-      privateBucket: "game-internal",
-      publicBucket: "game-public",
-    };
-  });
+  // アセット設定は wrangler.jsonc (サーバー設定) から取得する
+  const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_CONFIG);
 
-  const handleGlobalSettingsChange = (newSettings: GlobalSettings) => {
-    setGlobalSettings(newSettings);
-    localStorage.setItem("izumi_global_settings", JSON.stringify(newSettings));
-    // もしR2が無効化された状態で現在 assets画面にいる場合は dashboard へ強制リダイレクト
-    if (!newSettings.isUseR2 && menu === "assets") {
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/config");
+        const data = (await res.json()) as { success?: boolean; config?: AppConfig };
+        if (!cancelled && res.ok && data.success && data.config) {
+          setAppConfig(data.config);
+        }
+      } catch {
+        // 設定取得に失敗した場合は既定値（無効）のまま
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
+
+  // R2が無効化された状態で assets 画面にいる場合は dashboard へ戻す
+  useEffect(() => {
+    if (!appConfig.assetsEnabled && menu === "assets") {
       setMenu("dashboard");
     }
-  };
+  }, [appConfig.assetsEnabled, menu]);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -101,21 +109,15 @@ export default function App() {
       case "group":
         return <GroupManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       case "assets":
-        return globalSettings.isUseR2 ? (
+        return appConfig.assetsEnabled ? (
           <AssetsManagementView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />
         ) : (
           <div className="p-8 bg-white rounded-2xl shadow-xs border border-slate-200 text-center space-y-4">
             <span className="text-4xl">🔒</span>
-            <h2 className="text-xl font-bold text-slate-800">R2 Storage is Disabled</h2>
+            <h2 className="text-xl font-bold text-slate-800">Asset Storage is Disabled</h2>
             <p className="text-sm text-slate-500 max-w-md mx-auto">
-              Cloudflare R2 and Asset Management are currently disabled in Global Settings. Enable them to manage DLC, patches, and asset bundles.
+              Asset management is disabled. Enable it in <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">wrangler.jsonc</code> by setting <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">ASSETS_ENABLED</code> to <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">"true"</code>.
             </p>
-            <button
-              onClick={() => setMenu("global-settings")}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition shadow-sm"
-            >
-              Go to Global Settings
-            </button>
           </div>
         );
       case "accounts":
@@ -131,8 +133,8 @@ export default function App() {
             dict={dict}
             lang={lang}
             onLanguageChange={handleLanguageChange}
-            settings={globalSettings}
-            onSettingsChange={handleGlobalSettingsChange}
+            assetsEnabled={appConfig.assetsEnabled}
+            r2PublicBucket={appConfig.r2PublicBucket}
           />
         );
       default:
@@ -148,7 +150,7 @@ export default function App() {
         onToggle={() => setSidebarOpen(!sidebarOpen)}
         current={menu}
         onSelect={setMenu}
-        isUseR2={globalSettings.isUseR2}
+        isUseR2={appConfig.assetsEnabled}
       />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">

@@ -29,6 +29,10 @@ export interface Env {
   ROOT_USER_NAME?: string;
   ROOT_EMAIL?: string;
   ROOT_PASSWORD?: string;
+
+  // Asset storage config (wrangler.jsonc vars)
+  ASSETS_ENABLED?: string; // "true" / "false"
+  R2_PUBLIC_BUCKET?: string;
 }
 
 export function createAuth(env: Env) {

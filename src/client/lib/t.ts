@@ -111,6 +111,8 @@ export const t = {
     menu_assets: "Assets Management",
     menu_versioning: "Versioning",
     menu_level: "Level Design",
+    menu_support:"Support",
+    menu_bundle:"Bundle",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -223,5 +225,7 @@ export const t = {
     menu_assets: "アセット管理",
     menu_versioning: "バージョン管理",
     menu_level: "レベルデザイン",
+    menu_bundle:"バンドル",
+    menu_support:"サポート"
   },
 };

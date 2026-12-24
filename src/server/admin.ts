@@ -15,6 +15,16 @@ export const adminApi = new Hono<{ Bindings: Env }>();
 
 adminApi.use("*", adminOnly);
 
+adminApi.get("/config", requirePermission("dashboard", "read"), async (c) => {
+  return c.json({
+    success: true,
+    config: {
+      assetsEnabled: c.env.ASSETS_ENABLED === "true",
+      r2PublicBucket: c.env.R2_PUBLIC_BUCKET ?? "",
+    },
+  });
+});
+
 adminApi.get(
   "/dashboard",
   requirePermission("dashboard", "read"),
