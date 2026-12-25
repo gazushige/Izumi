@@ -4,14 +4,18 @@ import { signApi } from "./accounts";
 import { playerApi } from "./player";
 import { userDataApi } from "./userdata-client";
 import { serverDataApi } from "./userdata-server";
+import { supportApi } from "./support";
+import { titlePublicApi } from "./title";
 
 // 公開API (/api/v1)
 export const clientApi = new Hono<{ Bindings: Env }>();
 export const serverApi = new Hono<{ Bindings: Env }>();
 
 clientApi.route("/", signApi);
+clientApi.route("/", titlePublicApi);
 clientApi.route("/", playerApi);
 clientApi.route("/", userDataApi);
+clientApi.route("/", supportApi);
 
 serverDataApi.basePath("/");
 serverApi.route("/", serverDataApi);

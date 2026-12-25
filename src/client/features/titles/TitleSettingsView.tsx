@@ -28,6 +28,12 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   const [maxPlayers, setMaxPlayers] = useState<number>(title.maxPlayers ?? 1);
   const [titleDataEntries, setTitleDataEntries] = useState(title.titleData ?? []);
 
+  // 現在時刻を基準に、選択中の切り替え時刻で計算した「ゲーム内日付」
+  const adjustedGameDate = (() => {
+    const adjusted = new Date(Date.now() - dateResetHour * 60 * 60 * 1000);
+    return adjusted.toISOString().slice(0, 10);
+  })();
+
   const { keys, canManage, addKey, updateKey, deleteKey } = useApiKeys(title.apiKeys, myRole);
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null);
   const [editingKey, setEditingKey] = useState<ApiKeyItem | null>(null);
@@ -193,18 +199,27 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
 
           <div>
             <label className={LABEL}>日付切り替え時刻 (UTC Reset Hour)</label>
-            <p className="text-xs text-slate-500 mb-1.5">ログインボーナスや期間限定イベントの切り替えに使用するUTCの基準時間 (0〜23時)</p>
+            <p className="text-xs text-slate-500 mb-1.5">ログインボーナスや期間限定イベントの切り替えに使用するUTCの基準時間 (-23:00〜+23:00)</p>
             <select
               value={dateResetHour}
               onChange={(e) => setDateResetHour(Number(e.target.value))}
               className={`${INPUT} bg-white`}
             >
-              {Array.from({ length: 24 }).map((_, h) => (
-                <option key={h} value={h}>
-                  UTC {h}:00 {h === 0 ? "(Default 00:00 UTC)" : ""}
-                </option>
-              ))}
+              {Array.from({ length: 47 }).map((_, i) => {
+                const h = i - 23;
+                const sign = h > 0 ? "+" : "";
+                return (
+                  <option key={h} value={h}>
+                    UTC {sign}{h}:00{h === 0 ? " (Default 0:00)" : ""}
+                  </option>
+                );
+              })}
             </select>
+            <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <span className="font-semibold text-slate-700">現在の切り替え調整後の日付: </span>
+              <span className="font-mono font-bold text-blue-700">{adjustedGameDate}</span>
+              <span className="ml-2 text-xs text-slate-500">(UTC基準 / 現在時刻から計算)</span>
+            </div>
           </div>
 
           <div>

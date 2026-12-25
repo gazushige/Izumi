@@ -120,8 +120,8 @@ titlesApi.put("/titles/:id", requirePermission("contents", "update"), async (c) 
 }
   if (body.dateResetHourUtc !== undefined) {
     const hour = Number(body.dateResetHourUtc);
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-      return c.json({ error: "Invalid dateResetHourUtc. Must be between 0 and 23." }, 400);
+    if (!Number.isInteger(hour) || hour < -23 || hour > 23) {
+      return c.json({ error: "Invalid dateResetHourUtc. Must be an integer between -23 and 23." }, 400);
     }
     updateData.dateResetHourUtc = hour;
   }

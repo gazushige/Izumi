@@ -18,6 +18,9 @@ import { GroupManagementView } from "./features/groups/GroupManagementView";
 import { AssetsManagementView } from "./features/assets/AssetsManagementView";
 import { LevelDesignView } from "./features/level/LevelDesignView";
 import { BundleView } from "./features/bundle/BundleView";
+import { SupportView } from "./features/support/SupportView";
+import { EventsView } from "./features/events/EventsView";
+import { AnalyticsView } from "./features/analytics/AnalyticsView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -151,6 +154,12 @@ export default function App() {
             r2PublicBucket={appConfig.r2PublicBucket}
           />
         );
+      case "support":
+        return <SupportView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myUserId={session.user.id} onOpenPlayer={() => setMenu("players")} />;
+      case "events":
+        return <EventsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
+      case "analytics":
+        return <AnalyticsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       default:
         return <UnderDevelopmentView dict={dict} menu={menu} titleName={currentTitle.name} onBack={() => setMenu("dashboard")} />;
     }

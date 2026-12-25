@@ -400,7 +400,7 @@ export const gameTitles = sqliteTable("game_titles", {
   environment: text("environment").default("Development").notNull(),
   masterVersion: text("master_version").default("v1.0.0").notNull(),
   apiKeys: text("api_keys").default("[]").notNull(), // JSON: ApiKeyItem[] (id, name, secretKey, role, expiry)
-  dateResetHourUtc: integer("date_reset_hour_utc").default(0).notNull(), // 日付切り替え時刻 (UTC 0-23時、デフォルト0)
+  dateResetHourUtc: integer("date_reset_hour_utc").default(0).notNull(), // ???????? (UTC -23?+23???????0)
   maxPlayers: integer("max_players").default(1).notNull(), // 同一タイトル・同一アカウントで作成可能なプレイヤー数の上限（デフォルト1）
   createdAt: createdAtCol(),
   updatedAt: updatedAtCol(),
@@ -845,6 +845,116 @@ export const playerSkills = sqliteTable(
  * - 承認時は user.role を更新し user.requested_role を NULL に戻す
  * 1 ユーザーにつき Pending は 1 件まで (部分ユニーク索引で保証)。
  */
+// ===========================================================================
+// Support / Report / Feedback
+// ===========================================================================
+// Player-submitted records. 1 per player per UTC day per category (enforced by UNIQUE(player_id, day_key)).
+
+/** Support ticket (player -> ops). status: open|in_progress|waiting|resolved|closed */
+export const supportTickets = sqliteTable(
+  "support_tickets",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    dayKey: text("day_key").notNull(), // UTC YYYY-MM-DD
+    category: text("category").notNull(), // account|billing|gameplay|bug|other
+    subject: text("subject").notNull(),
+    status: text("status").default("open").notNull(),
+    priority: text("priority").default("medium").notNull(), // low|medium|high|urgent
+    assignedToUserId: text("assigned_to_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    internalNote: text("internal_note").default("").notNull(),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("support_tickets_player_day_idx").on(table.playerId, table.dayKey),
+    index("support_tickets_title_idx").on(table.titleId),
+    index("support_tickets_title_status_idx").on(table.titleId, table.status),
+    index("support_tickets_player_idx").on(table.playerId),
+  ]
+);
+
+/** Support ticket message. author_type: player|staff */
+export const supportTicketMessages = sqliteTable(
+  "support_ticket_messages",
+  {
+    id: text("id").primaryKey(),
+    ticketId: text("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    authorType: text("author_type").notNull(),
+    authorUserId: text("author_user_id").references(() => user.id, { onDelete: "set null" }),
+    authorPlayerId: text("author_player_id").references(() => players.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: createdAtCol(),
+  },
+  (table) => [
+    index("support_ticket_messages_ticket_idx").on(table.ticketId),
+  ]
+);
+
+/** Player report (player -> player). status: new|investigating|action_taken|dismissed */
+export const playerReports = sqliteTable(
+  "player_reports",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    reporterPlayerId: text("reporter_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    targetPlayerId: text("target_player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    dayKey: text("day_key").notNull(), // UTC YYYY-MM-DD
+    reason: text("reason").notNull(), // cheating|harassment|inappropriate_name|spam|other
+    severity: text("severity").default("medium").notNull(), // low|medium|high|critical
+    status: text("status").default("new").notNull(),
+    summary: text("summary").notNull(),
+    evidence: text("evidence"),
+    handledByUserId: text("handled_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("player_reports_reporter_day_idx").on(table.reporterPlayerId, table.dayKey),
+    index("player_reports_title_idx").on(table.titleId),
+    index("player_reports_title_status_idx").on(table.titleId, table.status),
+    index("player_reports_target_idx").on(table.targetPlayerId),
+  ]
+);
+
+/** Player feedback. status: new|reviewing|planned|done|declined */
+export const playerFeedbacks = sqliteTable(
+  "player_feedbacks",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    dayKey: text("day_key").notNull(), // UTC YYYY-MM-DD
+    type: text("type").notNull(), // bug|suggestion|opinion|other
+    feedbackTitle: text("feedback_title").notNull(),
+    body: text("body").notNull(),
+    rating: integer("rating"),
+    status: text("status").default("new").notNull(),
+    adminNote: text("admin_note").default("").notNull(),
+    linkedIssue: text("linked_issue").default("").notNull(),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("player_feedbacks_player_day_idx").on(table.playerId, table.dayKey),
+    index("player_feedbacks_title_idx").on(table.titleId),
+    index("player_feedbacks_title_status_idx").on(table.titleId, table.status),
+  ]
+);
+
 export const staffApprovalRequests = sqliteTable(
   "staff_approval_requests",
   {
@@ -1143,6 +1253,28 @@ export const playerSkillsRelations = relations(playerSkills, ({ one }) => ({
     fields: [playerSkills.skillId],
     references: [skills.id],
   }),
+}));
+
+export const supportTicketsRelations = relations(supportTickets, ({ one, many }) => ({
+  player: one(players, { fields: [supportTickets.playerId], references: [players.id] }),
+  assignedTo: one(user, { fields: [supportTickets.assignedToUserId], references: [user.id] }),
+  messages: many(supportTicketMessages),
+}));
+
+export const supportTicketMessagesRelations = relations(supportTicketMessages, ({ one }) => ({
+  ticket: one(supportTickets, { fields: [supportTicketMessages.ticketId], references: [supportTickets.id] }),
+  authorUser: one(user, { fields: [supportTicketMessages.authorUserId], references: [user.id] }),
+  authorPlayer: one(players, { fields: [supportTicketMessages.authorPlayerId], references: [players.id] }),
+}));
+
+export const playerReportsRelations = relations(playerReports, ({ one }) => ({
+  reporter: one(players, { fields: [playerReports.reporterPlayerId], references: [players.id], relationName: "ReportReporter" }),
+  target: one(players, { fields: [playerReports.targetPlayerId], references: [players.id], relationName: "ReportTarget" }),
+  handledBy: one(user, { fields: [playerReports.handledByUserId], references: [user.id] }),
+}));
+
+export const playerFeedbacksRelations = relations(playerFeedbacks, ({ one }) => ({
+  player: one(players, { fields: [playerFeedbacks.playerId], references: [players.id] }),
 }));
 
 export const staffApprovalRequestsRelations = relations(

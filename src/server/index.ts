@@ -11,6 +11,7 @@ import { masterAdminApi } from "./admin/master";
 import { bundleAdminApi } from "./admin/bundle";
 import { levelAdminApi } from "./admin/level";
 import { skillsAdminApi } from "./admin/skills";
+import { supportAdminApi } from "./admin/support";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -67,6 +68,7 @@ app.route("/api/admin/master", masterAdminApi);
 app.route("/api/admin/bundles", bundleAdminApi);
 app.route("/api/admin/level", levelAdminApi);
 app.route("/api/admin/skills", skillsAdminApi);
+app.route("/api/admin/support", supportAdminApi);
 
 app.route("/api/v1/client", clientApi);
 app.route("/api/v1/server", serverApi);

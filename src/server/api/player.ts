@@ -98,7 +98,7 @@ function hasValidTitleApiKey(apiKeys: TitleApiKeyItem[], provided: string, nowMs
   });
 }
 
-async function verifyTitleApiKeyForRequest(
+export async function verifyTitleApiKeyForRequest(
   c: { req: { header: (name: string) => string | undefined }; json: (body: unknown, status?: number) => Response; env: PlayerAuthEnv["Bindings"] },
   titleId: string,
 ): Promise<Response | null> {
