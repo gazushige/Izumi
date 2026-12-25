@@ -5,9 +5,10 @@ import { user } from "./db/auth-schema";
 import {  eq } from "drizzle-orm";
 
 import { adminApi } from "./admin/admin";
-import { gameApi } from "./api";
+import { clientApi,serverApi } from "./api";
 import { playersAdminApi } from "./admin/players";
 import { masterAdminApi } from "./admin/master";
+import { bundleAdminApi } from "./admin/bundle";
 import { levelAdminApi } from "./admin/level";
 import { skillsAdminApi } from "./admin/skills";
 
@@ -63,8 +64,10 @@ app.get("/api/health", (c) => {
 app.route("/api/admin", adminApi);
 app.route("/api/admin/players", playersAdminApi);
 app.route("/api/admin/master", masterAdminApi);
+app.route("/api/admin/bundles", bundleAdminApi);
 app.route("/api/admin/level", levelAdminApi);
 app.route("/api/admin/skills", skillsAdminApi);
 
-app.route("/api/v1", gameApi);
+app.route("/api/v1/client", clientApi);
+app.route("/api/v1/server", serverApi);
 export default app;

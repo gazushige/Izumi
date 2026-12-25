@@ -18,13 +18,13 @@ const getPlayerInfoBodySchema = z.object({
   params: z.array(z.enum(PLAYER_INFO_PARAMS)).optional(),
 });
 
-type ErrorCode = "INVALID_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR";
+export type ErrorCode = "INVALID_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "INTERNAL_ERROR";
 
-function ok<T>(c: { json: (body: unknown, status?: number) => Response }, data: T, status = 200) {
+export function ok<T>(c: { json: (body: unknown, status?: number) => Response }, data: T, status = 200) {
   return c.json({ success: true, data }, status);
 }
 
-function err(
+export function err(
   c: { json: (body: unknown, status?: number) => Response },
   code: ErrorCode,
   message: string,
@@ -33,12 +33,13 @@ function err(
   return c.json({ success: false, error: { code, message } }, status);
 }
 
-function zodMessage(error: z.ZodError): string {
+export function zodMessage(error: z.ZodError): string {
   const first = error.issues[0];
   if (!first) return "Invalid request.";
   const path = first.path.length > 0 ? `${first.path.join(".")}: ` : "";
   return `${path}${first.message}`;
 }
+
 
 function parseJsonText(value: string | null): unknown {
   if (value == null) return null;
@@ -50,7 +51,7 @@ function parseJsonText(value: string | null): unknown {
   }
 }
 
-function isActiveBan(
+export function isActiveBan(
   ban: { revokedAt: number | null; startsAt: number; expiresAt: number | null },
   nowMs: number,
 ): boolean {
@@ -326,13 +327,17 @@ playerApi.post("/friend_application", async (c) => {
   const db = createDb(c.env.DB);
 
   const [actor, target] = await Promise.all([
-    db.select({ id: players.id, titleId: players.titleId }).from(players).where(and(eq(players.id, playerId), eq(players.titleId, titleId))).get(),
-    db.select({ id: players.id, titleId: players.titleId }).from(players).where(eq(players.id, targetPlayerId)).get(),
+    db.select({ id: players.id, titleId: players.titleId, userId: players.userId }).from(players).where(and(eq(players.id, playerId), eq(players.titleId, titleId))).get(),
+    db.select({ id: players.id, titleId: players.titleId, userId: players.userId }).from(players).where(eq(players.id, targetPlayerId)).get(),
   ]);
 
   if (!actor) return err(c, "NOT_FOUND", "Player not found.", 404);
   if (!target || target.titleId !== titleId) {
     return err(c, "NOT_FOUND", "Target player not found.", 404);
+  }
+  // 同一アカウントに紐づくプレイヤー同士への申請は禁止
+  if (actor.userId === target.userId) {
+    return err(c, "INVALID_REQUEST", "Cannot send friend request to a player on the same account.", 400);
   }
 
   // BAN状態のプレイヤーは操作不可

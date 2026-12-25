@@ -39,7 +39,7 @@ export const t = {
     menu_master: "Master Data",
     menu_inventory: "Inventory & Items",
     menu_economy: "Economy & Currency",
-    menu_events: "Events & Missions",
+    menu_events: "Events",
     menu_skills: "Skill Registration",
     menu_group: "Group Management",
     menu_settings: "Title Settings",
@@ -133,6 +133,7 @@ export const t = {
     menu_level: "Level Design",
     menu_support:"Support",
     menu_bundle:"Bundle",
+    menu_analytics:"Analytics",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -173,7 +174,7 @@ export const t = {
     menu_master: "マスターデータ",
     menu_inventory: "インベントリ・アイテム",
     menu_economy: "通貨・エコノミー",
-    menu_events: "イベント・ミッション",
+    menu_events: "イベント",
     menu_skills: "スキル登録",
     menu_group: "グループ管理",
     menu_settings: "タイトル設定",
@@ -266,6 +267,7 @@ export const t = {
     menu_versioning: "バージョン管理",
     menu_level: "レベルデザイン",
     menu_bundle:"バンドル",
-    menu_support:"サポート"
+    menu_support:"サポート",
+    menu_analytics:"アナリティクス",
   },
 };

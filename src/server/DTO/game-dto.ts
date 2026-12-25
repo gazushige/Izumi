@@ -358,6 +358,33 @@ export interface MasterDataDTO {
 }
 
 // ---------------------------------------------------------------------------
+// Bundle (アイテム集合: 報酬/ドロップ/ガチャ等)
+// ---------------------------------------------------------------------------
+
+export interface BundleItemDTO {
+  /** ItemDefinitionDTO.itemId (同一title内の論理キー) */
+  itemId: string;
+  /** 付与/ドロップ個数。整数>=1 かつ maxStack 以下(nullは上限なし) */
+  quantity: number;
+  /** 相対重み(ドロップ/ガチャ用)。整数>=1。固定報酬では1でよい */
+  weight: number;
+}
+
+export interface BundleDTO {
+  id: string;
+  titleId: string;
+  /** title内で一意な論理キー */
+  bundleKey: string;
+  name: string;
+  description: string;
+  tags: string[];
+  items: BundleItemDTO[];
+  version: number;
+  createdAt: EpochMs;
+  updatedAt: EpochMs;
+}
+
+// ---------------------------------------------------------------------------
 // Friend
 // ---------------------------------------------------------------------------
 

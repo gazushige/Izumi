@@ -2,18 +2,19 @@
 import type { t } from "../lib/t";
 
 export type MenuKey =
-  | "dashboard" | "players" | "master" | "inventory" | "economy" | "events"
+  | "dashboard" | "players" | "master" | "inventory" | "economy" | "events" | "analytics"
   | "skills" | "group" | "settings" | "global-settings" | "accounts" | "schedule" 
   | "assets" | "versioning" | "level" | "support" | "bundle";
 
 export const MENU_ITEMS: { key: MenuKey; labelKey: keyof (typeof t)["en"]; icon: string }[] = [
   { key: "dashboard", labelKey: "menu_dashboard", icon: "📊" },
   { key: "players", labelKey: "menu_players", icon: "👥" },
-  { key: "master", labelKey: "menu_master", icon: "📦" },
+  { key: "master", labelKey: "menu_master", icon: "🗡️" },
   { key: "level", labelKey: "menu_level", icon: "🎨" },
   { key: "bundle",labelKey: "menu_bundle",icon:"📦" },
   { key: "economy", labelKey: "menu_economy", icon: "🪙" },
   { key: "events", labelKey: "menu_events", icon: "🎯" },
+  { key: "analytics", labelKey: "menu_analytics", icon: "🧑‍💻" },
   { key: "skills", labelKey: "menu_skills", icon: "⚡" },
   { key: "group", labelKey: "menu_group", icon: "👥" },
   { key: "schedule", labelKey: "menu_schedule", icon: "⏰" },

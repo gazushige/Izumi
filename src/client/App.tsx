@@ -17,6 +17,7 @@ import { SkillsView } from "./features/skills/SkillsView";
 import { GroupManagementView } from "./features/groups/GroupManagementView";
 import { AssetsManagementView } from "./features/assets/AssetsManagementView";
 import { LevelDesignView } from "./features/level/LevelDesignView";
+import { BundleView } from "./features/bundle/BundleView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -104,6 +105,8 @@ export default function App() {
         return <MasterDataView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "level":
         return <LevelDesignView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
+      case "bundle":
+        return <BundleView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "skills":
         return <SkillsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       case "group":

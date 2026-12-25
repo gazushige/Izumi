@@ -288,6 +288,34 @@ export const itemDefinitions = sqliteTable(
  * item_id は item_definitions.item_id (title 内一意) を指すが、inventories が title_id を
  * 持たないため FK は張っていない。存在検証は付与処理 (アプリ層) で行う。
  */
+/**
+ * Bundles (タイトル単位のアイテム集合: 報酬/ドロップ/ガチャ等で再利用)
+ * - items は JSON 配列 [{ itemId, quantity, weight }]
+ * - itemId は item_definitions.item_id (同一title内の論理キー) を参照
+ * - quantity / weight / maxStack / 重複 / 存在確認はアプリ層で検証する
+ */
+export const bundles = sqliteTable(
+  "bundles",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id")
+      .notNull()
+      .references(() => gameTitles.id, { onDelete: "cascade" }),
+    bundleKey: text("bundle_key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    tags: text("tags").default("[]").notNull(), // JSON string[]
+    items: text("items").default("[]").notNull(), // JSON BundleItemDTO[]
+    version: integer("version").default(1).notNull(),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("bundles_title_bundle_key_idx").on(table.titleId, table.bundleKey),
+    index("bundles_title_id_idx").on(table.titleId),
+  ]
+);
+
 export const inventories = sqliteTable(
   "inventories",
   {
@@ -947,6 +975,13 @@ export const itemDefinitionsRelations = relations(itemDefinitions, ({ one }) => 
   levelTable: one(levelTables, {
     fields: [itemDefinitions.levelTableId],
     references: [levelTables.id],
+  }),
+}));
+
+export const bundlesRelations = relations(bundles, ({ one }) => ({
+  title: one(gameTitles, {
+    fields: [bundles.titleId],
+    references: [gameTitles.id],
   }),
 }));
 
