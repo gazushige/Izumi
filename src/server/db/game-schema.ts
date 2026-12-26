@@ -241,6 +241,7 @@ export const levelTableRows = sqliteTable(
  * - category / tags: 表示・検索用の自由分類 (挙動には使わない)
  * - attributes: 種別固有の属性 JSON (item_type ごとの判別付き union でアプリ層検証)
  * - level_table_id: レベルを持つ定義のみ設定。参照中のテーブルは削除不可 (restrict)
+ * - skill_tree_id: アイテムに紐づくスキルツリー(DAGグラフ) 1件。未設定は NULL。参照中のグラフは削除不可 (restrict)
  */
 export const itemDefinitions = sqliteTable(
   "item_definitions",
@@ -258,6 +259,9 @@ export const itemDefinitions = sqliteTable(
     maxStack: integer("max_stack"), // NULL は上限なし
     attributes: text("attributes"), // JSON
     levelTableId: text("level_table_id").references(() => levelTables.id, {
+      onDelete: "restrict",
+    }),
+    skillTreeId: text("skill_tree_id").references(() => dagGraphs.id, {
       onDelete: "restrict",
     }),
     version: integer("version").default(1).notNull(),
@@ -1085,6 +1089,10 @@ export const itemDefinitionsRelations = relations(itemDefinitions, ({ one }) => 
   levelTable: one(levelTables, {
     fields: [itemDefinitions.levelTableId],
     references: [levelTables.id],
+  }),
+  skillTree: one(dagGraphs, {
+    fields: [itemDefinitions.skillTreeId],
+    references: [dagGraphs.id],
   }),
 }));
 

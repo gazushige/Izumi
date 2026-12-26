@@ -1,0 +1,1 @@
+ALTER TABLE `item_definitions` ADD `skill_tree_id` text REFERENCES dag_graphs(id);

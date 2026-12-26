@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { createDb } from "../db";
 import type { Env } from "../auth";
-import { itemDefinitions, levelTables } from "../db/game-schema";
+import { itemDefinitions, levelTables, dagGraphs } from "../db/game-schema";
 import { eq, and, desc } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
@@ -38,6 +38,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
         maxStack: 1,
         attributes: null,
         levelTableId: null,
+        skillTreeId: null,
         version: 1,
       },
       {
@@ -54,6 +55,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
         maxStack: 99,
         attributes: null,
         levelTableId: null,
+        skillTreeId: null,
         version: 1,
       },
     ];
@@ -81,6 +83,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
     rarity: i.rarity || 1,
     maxStack: i.maxStack,
     levelTableId: i.levelTableId,
+    skillTreeId: i.skillTreeId ?? null,
     version: i.version,
     updatedAt: i.updatedAt ? new Date(i.updatedAt).toISOString().replace("T", " ").substring(0, 19) : "",
   }));
@@ -93,25 +96,21 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
     maxLevel: lt.maxLevel,
   }));
 
-  return c.json({ success: true, items: formatted, levelTables: levelTablesList });
+  // スキルツリー（DAGグラフ）一覧もあわせて返す（モーダル用）
+  const stRows = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
+  const skillTreesList = stRows.map((st) => ({
+    id: st.id,
+    graphKey: st.graphKey,
+    name: st.name,
+  }));
+
+  return c.json({ success: true, items: formatted, levelTables: levelTablesList, skillTrees: skillTreesList });
 });
 
 // 2. アイテム定義作成
 masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), async (c) => {
   const titleId = c.req.param("titleId");
-  const body = await c.req.json<{
-    itemId?: string;
-    name?: string;
-    description?: string;
-    iconUrl?: string | null;
-    itemType?: string;
-    category?: string;
-    tags?: string[];
-    rarity?: number;
-    maxStack?: number | null;
-    attributes?: string | null;
-    levelTableId?: string | null;
-  }>().catch(():ItemBody => ({}));
+  const body = await c.req.json<ItemBody>().catch((): ItemBody => ({}));
 
   if (!body.name || !body.itemId || !body.itemType) {
     return c.json({ error: "Name, Item ID, and Item Type are required" }, 400);
@@ -132,9 +131,17 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
 
   // level_table_id の存在確認
   if (body.levelTableId) {
-    const lt = await db.select({ id: levelTables.id }).from(levelTables).where(eq(levelTables.id, body.levelTableId)).get();
-    if (!lt) {
+    const lt = await db.select({ id: levelTables.id, titleId: levelTables.titleId }).from(levelTables).where(eq(levelTables.id, body.levelTableId)).get();
+    if (!lt || lt.titleId !== titleId) {
       return c.json({ error: `Selected level table ID "${body.levelTableId}" does not exist.` }, 400);
+    }
+  }
+
+  // skill_tree_id の存在確認
+  if (body.skillTreeId) {
+    const st = await db.select({ id: dagGraphs.id, titleId: dagGraphs.titleId }).from(dagGraphs).where(eq(dagGraphs.id, body.skillTreeId)).get();
+    if (!st || st.titleId !== titleId) {
+      return c.json({ error: `Selected skill tree ID "${body.skillTreeId}" does not exist.` }, 400);
     }
   }
 
@@ -153,6 +160,7 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
     maxStack: body.maxStack !== undefined && body.maxStack !== null ? Number(body.maxStack) : null,
     attributes: null,
     levelTableId: body.levelTableId || null,
+    skillTreeId: body.skillTreeId || null,
     version: 1,
   }).run();
 
@@ -162,28 +170,23 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
 // 3. アイテム定義更新
 masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async (c) => {
   const id = c.req.param("id");
-  const body = await c.req.json<{
-    itemId?: string;
-    name?: string;
-    description?: string;
-    iconUrl?: string | null;
-    itemType?: string;
-    category?: string;
-    tags?: string[];
-    rarity?: number;
-    maxStack?: number | null;
-    attributes?: string | null;
-    levelTableId?: string | null;
-  }>().catch(():ItemBody => ({}));
+  const body = await c.req.json<ItemBody>().catch((): ItemBody => ({}));
 
   const db = createDb(c.env.DB);
   const target = await db.select().from(itemDefinitions).where(eq(itemDefinitions.id, id)).get();
   if (!target) return c.json({ error: "Item definition not found" }, 404);
 
   if (body.levelTableId) {
-    const lt = await db.select({ id: levelTables.id }).from(levelTables).where(eq(levelTables.id, body.levelTableId)).get();
-    if (!lt) {
+    const lt = await db.select({ id: levelTables.id, titleId: levelTables.titleId }).from(levelTables).where(eq(levelTables.id, body.levelTableId)).get();
+    if (!lt || lt.titleId !== target.titleId) {
       return c.json({ error: `Selected level table ID "${body.levelTableId}" does not exist.` }, 400);
+    }
+  }
+
+  if (body.skillTreeId) {
+    const st = await db.select({ id: dagGraphs.id, titleId: dagGraphs.titleId }).from(dagGraphs).where(eq(dagGraphs.id, body.skillTreeId)).get();
+    if (!st || st.titleId !== target.titleId) {
+      return c.json({ error: `Selected skill tree ID "${body.skillTreeId}" does not exist.` }, 400);
     }
   }
 
@@ -198,7 +201,8 @@ masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async 
     rarity: body.rarity !== undefined ? Number(body.rarity) : target.rarity,
     maxStack: body.maxStack !== undefined ? body.maxStack : target.maxStack,
     attributes: target.attributes,
-    levelTableId: body.levelTableId !== undefined ? body.levelTableId : target.levelTableId,
+    levelTableId: body.levelTableId !== undefined ? (body.levelTableId || null) : target.levelTableId,
+    skillTreeId: body.skillTreeId !== undefined ? (body.skillTreeId || null) : target.skillTreeId,
     version: target.version + 1,
     updatedAt: Date.now(),
   }).where(eq(itemDefinitions.id, id)).run();
@@ -230,4 +234,5 @@ type ItemBody = {
   maxStack?: number | null;
   attributes?: string | null;
   levelTableId?: string | null;
+  skillTreeId?: string | null;
 };

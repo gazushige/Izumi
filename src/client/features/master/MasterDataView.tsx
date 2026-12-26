@@ -14,6 +14,7 @@ export interface ItemDefinition {
   rarity: number;
   maxStack: number | null;
   levelTableId: string | null;
+  skillTreeId: string | null;
   version: number;
   updatedAt: string;
 }
@@ -24,9 +25,16 @@ export interface LevelTable {
   maxLevel: number;
 }
 
+export interface SkillTree {
+  id: string;
+  graphKey: string;
+  name: string;
+}
+
 export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dict; titleId: string; titleName: string; myRole: string }) {
   const [items, setItems] = useState<ItemDefinition[]>([]);
   const [levelTables, setLevelTables] = useState<LevelTable[]>([]);
+  const [skillTrees, setSkillTrees] = useState<SkillTree[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -51,22 +59,25 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
     setTimeout(() => setNotification(null), 3000);
   };
 
-  // DBからアイテム定義とレベルテーブルを取得
+  // DBからアイテム定義・レベルテーブル・スキルツリーを取得
   const fetchItems = async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/admin/master/items/${titleId}`);
-      const data = await res.json() as { success?: boolean; items?: ItemDefinition[]; levelTables?: LevelTable[]; error?: string };
+      const data = await res.json() as { success?: boolean; items?: ItemDefinition[]; levelTables?: LevelTable[]; skillTrees?: SkillTree[]; error?: string };
       if (!res.ok || !data.success) {
         setItems([]);
         setLevelTables([]);
+        setSkillTrees([]);
         return;
       }
       setItems(data.items || []);
       setLevelTables(data.levelTables || []);
+      setSkillTrees(data.skillTrees || []);
     } catch {
       setItems([]);
       setLevelTables([]);
+      setSkillTrees([]);
     } finally {
       setLoading(false);
     }
@@ -127,6 +138,15 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
       }
     }
 
+    const selectedSkillTreeId = formData.skillTreeId || null;
+    if (selectedSkillTreeId !== null && selectedSkillTreeId !== "") {
+      const exists = skillTrees.some((st) => st.id === selectedSkillTreeId);
+      if (!exists) {
+        showToast(`Error: Selected skill tree ID "${selectedSkillTreeId}" does not exist.`);
+        return;
+      }
+    }
+
     try {
       if (isAdding) {
         const res = await fetch(`/api/admin/master/items/${titleId}`, {
@@ -143,6 +163,7 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
             rarity: Number(formData.rarity) || 1,
             maxStack: formData.maxStack !== undefined ? formData.maxStack : 99,
             levelTableId: selectedLevelTableId,
+            skillTreeId: selectedSkillTreeId,
           }),
         });
         const data = await res.json() as { success?: boolean; error?: string };
@@ -165,6 +186,7 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
             rarity: Number(formData.rarity) || 1,
             maxStack: formData.maxStack !== undefined ? formData.maxStack : null,
             levelTableId: selectedLevelTableId,
+            skillTreeId: selectedSkillTreeId,
           }),
         });
         const data = await res.json() as { success?: boolean; error?: string };
@@ -231,7 +253,7 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
           </button>
           <button
             onClick={() => {
-              setFormData({ itemType: "Equipment", rarity: 1, maxStack: 99, tags: [], iconUrl: "", levelTableId: null });
+              setFormData({ itemType: "Equipment", rarity: 1, maxStack: 99, tags: [], iconUrl: "", levelTableId: null, skillTreeId: null });
               setIsAdding(true);
             }}
             className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition shadow-sm flex items-center gap-2"
@@ -379,6 +401,11 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
                           {item.levelTableId && (
                             <span className="ml-2 px-1.5 py-0.5 bg-blue-50 text-blue-600 rounded font-mono text-[10px] border border-blue-200">
                               LT: {item.levelTableId}
+                            </span>
+                          )}
+                          {item.skillTreeId && (
+                            <span className="ml-2 px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded font-mono text-[10px] border border-purple-200">
+                              ST: {item.skillTreeId}
                             </span>
                           )}
                         </div>
@@ -638,6 +665,42 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
                         <div className="grid grid-cols-2 gap-2 font-mono text-[11px] pt-1">
                           <div>Table Key: <span className="font-semibold">{matched.tableKey}</span></div>
                           <div>Max Level: <span className="font-semibold">{matched.maxLevel}</span></div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              {/* skill_tree_id 選択セクション */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Skill Tree (DAG Graph) (Optional)</label>
+                <select
+                  value={formData.skillTreeId || ""}
+                  onChange={(e) => setFormData({ ...formData, skillTreeId: e.target.value ? e.target.value : null })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono"
+                >
+                  <option value="">-- None (null) --</option>
+                  {skillTrees.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.id} ({st.name} / {st.graphKey})
+                    </option>
+                  ))}
+                </select>
+                {formData.skillTreeId && (
+                  <div className="mt-2 p-3 bg-purple-50/50 rounded-lg border border-purple-200 text-xs text-purple-900 space-y-1">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <span>🌳</span> Selected Skill Tree Details:
+                    </div>
+                    {(() => {
+                      const matched = skillTrees.find((st) => st.id === formData.skillTreeId);
+                      if (!matched) {
+                        return <span className="text-rose-600 font-bold">⚠️ Error: Selected skill tree ID does not exist!</span>;
+                      }
+                      return (
+                        <div className="grid grid-cols-2 gap-2 font-mono text-[11px] pt-1">
+                          <div>Name: <span className="font-semibold">{matched.name}</span></div>
+                          <div>Graph Key: <span className="font-semibold">{matched.graphKey}</span></div>
                         </div>
                       );
                     })()}
