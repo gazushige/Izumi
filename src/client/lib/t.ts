@@ -134,6 +134,8 @@ export const t = {
     menu_support:"Support",
     menu_bundle:"Bundle",
     menu_analytics:"Analytics",
+    menu_lottery:"Lottery",
+    menu_leaderboard:"Leaderboard",
   },
   ja: {
     hub: "マルチタイトルハブ",
@@ -269,5 +271,7 @@ export const t = {
     menu_bundle:"バンドル",
     menu_support:"サポート",
     menu_analytics:"アナリティクス",
+    menu_lottery:"ガチャ",
+    menu_leaderboard:"ランキング",
   },
 };

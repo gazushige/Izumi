@@ -409,6 +409,27 @@ export interface FriendDTO {
 // Leaderboard
 // ---------------------------------------------------------------------------
 
+export const LEADERBOARD_SORT_ORDERS = ["desc", "asc"] as const;
+export type LeaderboardSortOrder = (typeof LEADERBOARD_SORT_ORDERS)[number];
+
+export const LEADERBOARD_RECORD_MODES = ["best", "append"] as const;
+export type LeaderboardRecordMode = (typeof LEADERBOARD_RECORD_MODES)[number];
+
+/** ランキング定義（タイトル内に複数作成可能）。seasonKey は将来のスケジュール連携用（今回は未使用）。 */
+export interface LeaderboardDefinitionDTO {
+  id: string;
+  titleId: string;
+  leaderboardName: string;
+  displayName: string;
+  description: string;
+  sortOrder: LeaderboardSortOrder;
+  recordMode: LeaderboardRecordMode;
+  seasonKey?: string | null;
+  isArchived: boolean;
+  createdAt: EpochMs;
+  updatedAt: EpochMs;
+}
+
 export interface LeaderboardEntryDTO {
   id: string;
   titleId: string;
@@ -416,6 +437,7 @@ export interface LeaderboardEntryDTO {
   playerId: string;
   score: number;
   metadata?: JsonValue | null;
+  createdAt: EpochMs;
   updatedAt: EpochMs;
 }
 

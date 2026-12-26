@@ -21,6 +21,7 @@ import { BundleView } from "./features/bundle/BundleView";
 import { SupportView } from "./features/support/SupportView";
 import { EventsView } from "./features/events/EventsView";
 import { AnalyticsView } from "./features/analytics/AnalyticsView";
+import { LeaderboardView } from "./features/leaderboard/LeaderboardView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -160,6 +161,8 @@ export default function App() {
         return <EventsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       case "analytics":
         return <AnalyticsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
+      case "leaderboard":
+        return <LeaderboardView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
       default:
         return <UnderDevelopmentView dict={dict} menu={menu} titleName={currentTitle.name} onBack={() => setMenu("dashboard")} />;
     }

@@ -495,8 +495,42 @@ export const friends = sqliteTable(
 // Leaderboard
 // ===========================================================================
 
+export const LEADERBOARD_SORT_ORDERS = ["desc", "asc"] as const;
+export type LeaderboardSortOrder = (typeof LEADERBOARD_SORT_ORDERS)[number];
+
+export const LEADERBOARD_RECORD_MODES = ["best", "append"] as const;
+export type LeaderboardRecordMode = (typeof LEADERBOARD_RECORD_MODES)[number];
+
 /**
- * 10. ランキングテーブル (Leaderboards)
+ * 10. ランキング定義テーブル (Leaderboard Definitions)
+ * タイトル内に複数のランキング（戦闘力・勝率・財産など）を作成できる。
+ * seasonKey は将来スケジュール管理（期間限定ランキング等）と連携するための任意キー（今回は未使用）。
+ */
+export const leaderboardDefinitions = sqliteTable(
+  "leaderboard_definitions",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    leaderboardName: text("leaderboard_name").notNull(), // machine key (unique per title)
+    displayName: text("display_name").notNull(),
+    description: text("description").default("").notNull(),
+    sortOrder: text("sort_order").notNull().default("desc"), // "desc"(高いほど上位) | "asc"(低いほど上位)
+    recordMode: text("record_mode").notNull().default("best"), // "best"(1人1件・自己ベスト更新) | "append"(複数件可)
+    seasonKey: text("season_key"), // nullable: 将来のスケジュール/シーズン連携用
+    isArchived: integer("is_archived", { mode: "boolean" }).default(false).notNull(),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("leaderboard_def_title_name_idx").on(table.titleId, table.leaderboardName),
+    index("leaderboard_def_title_idx").on(table.titleId),
+  ]
+);
+
+/**
+ * 10.5. ランキングエントリテーブル (Leaderboards)
+ * recordMode="best" の場合は (titleId, leaderboardName, playerId) で1行にする運用（アプリ層で保証）。
+ * recordMode="append" の場合は同一プレイヤーの複数行を許可する。
  */
 export const leaderboards = sqliteTable(
   "leaderboards",
@@ -509,11 +543,13 @@ export const leaderboards = sqliteTable(
       .references(() => players.id, { onDelete: "cascade" }),
     score: integer("score").notNull(),
     metadata: text("metadata"), // JSON
+    createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
   (table) => [
-    uniqueIndex("leaderboard_title_name_player_idx").on(table.titleId, table.leaderboardName, table.playerId),
+    index("leaderboard_title_name_player_idx").on(table.titleId, table.leaderboardName, table.playerId),
     index("leaderboard_score_idx").on(table.titleId, table.leaderboardName, table.score),
+    index("leaderboard_title_name_idx").on(table.titleId, table.leaderboardName),
   ]
 );
 
