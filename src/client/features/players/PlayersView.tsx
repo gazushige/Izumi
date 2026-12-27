@@ -700,7 +700,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                           )}
                         </div>
 {selectedPurchase && (
-                          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+                          <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
                             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
                               <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
                                 <div>
