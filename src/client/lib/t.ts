@@ -134,7 +134,7 @@ export const t = {
     menu_support:"Support",
     menu_bundle:"Bundle",
     menu_analytics:"Analytics",
-    menu_lottery:"Lottery",
+    menu_lottery:"Gacha",
     menu_leaderboard:"Leaderboard",
   },
   ja: {

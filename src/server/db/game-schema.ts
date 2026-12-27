@@ -95,42 +95,88 @@ export const playerBans = sqliteTable(
 );
 
 // ===========================================================================
-// Virtual Currency (課金通貨。ゲーム内通貨(ゴールド等)は inventories で管理)
+// Virtual Currency (game economy currency) - BETA mechanism
+// Account-scoped (1 account : N players). auth-schema.ts is NOT modified.
+// Paid/free pools are separated. Consumption order is fixed: free -> paid.
+// Money-related history (Purchase/Refund) is stored in the same ledger; gacha draw logs are separate.
 // ===========================================================================
 
 /**
- * 2. プレミアム通貨管理テーブル (Virtual Currencies: 有償/無償分離)
- * 更新は version を条件にした楽観ロック (WHERE version = ?) で行う。
+ * Currency definition (title-scoped master).
+ * balance_policy: "free_first" | "paid_only" | "free_only"
  */
-export const virtualCurrencies = sqliteTable(
-  "virtual_currencies",
+export const currencyDefinitions = sqliteTable(
+  "currency_definitions",
   {
     id: text("id").primaryKey(),
-    playerId: text("player_id")
-      .notNull()
-      .references(() => players.id, { onDelete: "cascade" }),
-    currencyCode: text("currency_code").notNull(), // 通貨コード (例: "GEM")
-    paidBalance: integer("paid_balance").default(0).notNull(), // 有償残高
-    freeBalance: integer("free_balance").default(0).notNull(), // 無償残高
-    version: integer("version").default(1).notNull(), // 楽観ロック用
+    titleId: text("title_id").notNull(),
+    currencyCode: text("currency_code").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    balancePolicy: text("balance_policy").notNull().default("free_first"),
+    iconUrl: text("icon_url"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
   (table) => [
-    uniqueIndex("virtual_currencies_player_code_idx").on(table.playerId, table.currencyCode),
+    uniqueIndex("currency_definitions_title_code_idx").on(table.titleId, table.currencyCode),
+    index("currency_definitions_title_idx").on(table.titleId),
   ]
 );
 
 /**
- * 3. プレミアム通貨トランザクションログ (Virtual Currency Transactions)
- * transaction_type: "Grant" | "Consume" | "Purchase" | "Refund"
+ * Account-scoped currency balance.
+ * - Scoped by (user_id, title_id, currency_code): shared across players in the same account/title.
+ * - paid/free pools are separated; consumption is fixed free -> paid (service rule).
+ * - Updates use optimistic lock (WHERE version = ?).
  */
-export const virtualCurrencyTransactions = sqliteTable(
-  "virtual_currency_transactions",
+export const accountCurrencyBalances = sqliteTable(
+  "account_currency_balances",
   {
     id: text("id").primaryKey(),
-    playerId: text("player_id")
+    userId: text("user_id")
       .notNull()
-      .references(() => players.id, { onDelete: "cascade" }),
+      .references(() => user.id, { onDelete: "cascade" }),
+    titleId: text("title_id").notNull(),
+    currencyCode: text("currency_code").notNull(),
+    paidBalance: integer("paid_balance").notNull().default(0),
+    freeBalance: integer("free_balance").notNull().default(0),
+    version: integer("version").notNull().default(1),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("acb_user_title_code_idx").on(table.userId, table.titleId, table.currencyCode),
+    index("acb_user_title_idx").on(table.userId, table.titleId),
+    check("acb_paid_nonneg_chk", sql`${table.paidBalance} >= 0`),
+    check("acb_free_nonneg_chk", sql`${table.freeBalance} >= 0`),
+  ]
+);
+
+/**
+ * Account-scoped currency transaction ledger (BETA).
+ * - transaction_type: "Grant" | "Consume" | "Purchase" | "Refund"
+ * - Money-related history (purchase history) = Purchase/Refund (and other money-related types).
+ * - Gacha draw history is NOT stored here (separate table with RNG seed / verification metadata).
+ * - Provider receipt identifiers are normalized for dedupe/audit; provider payload goes to metadata JSON.
+ */
+/**
+ * Account-scoped currency transaction ledger (BETA).
+ * - transaction_type: "Grant" | "Consume" | "Purchase" | "Refund"
+ * - Money-related history (purchase history) = Purchase/Refund (and other money-related types).
+ * - Gacha draw history is NOT stored here (separate table with RNG seed / verification metadata).
+ * - Provider receipt identifiers are normalized for dedupe/audit; provider payload goes to metadata JSON.
+ * - AUDIT PROTECTION: append-only ledger. No UPDATE/DELETE in service. FK is RESTRICT to prevent account deletion from erasing records.
+ * - snapshot_json/snapshot_hash freeze the full record at creation time for tamper detection.
+ */
+export const accountCurrencyTransactions = sqliteTable(
+  "account_currency_transactions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    titleId: text("title_id").notNull(),
     currencyCode: text("currency_code").notNull(),
     transactionType: text("transaction_type").notNull(),
     paidAmountChange: integer("paid_amount_change").notNull(),
@@ -139,26 +185,40 @@ export const virtualCurrencyTransactions = sqliteTable(
     freeBalanceAfter: integer("free_balance_after").notNull(),
     idempotencyKey: text("idempotency_key"),
     reason: text("reason").notNull(),
+    // Payment provider fields (BETA, money-related records)
+    provider: text("provider"),
+    providerTransactionId: text("provider_transaction_id"),
+    providerEventId: text("provider_event_id"),
+    realMoneyAmount: integer("real_money_amount"),
+    realMoneyCurrency: text("real_money_currency"),
+    metadata: text("metadata"), // JSON
+    // Audit snapshots (immutable)
+    accountIdSnapshot: text("account_id_snapshot").notNull(),
+    playerIdSnapshot: text("player_id_snapshot"),
+    snapshotJson: text("snapshot_json").notNull(), // full record snapshot at creation
+    snapshotHash: text("snapshot_hash").notNull(), // SHA-256 hex of snapshot_json
     createdAt: createdAtCol(),
   },
   (table) => [
-    index("vc_tx_player_id_idx").on(table.playerId),
-    // (player_id, idempotency_key) で一意。SQLite では NULL 同士は重複扱いにならない
-    uniqueIndex("vc_tx_idempotency_idx").on(table.playerId, table.idempotencyKey),
+    index("act_user_title_idx").on(table.userId, table.titleId),
+    index("act_user_title_code_idx").on(table.userId, table.titleId, table.currencyCode),
+    index("act_type_idx").on(table.transactionType),
+    uniqueIndex("act_idempotency_idx").on(
+      table.userId,
+      table.titleId,
+      table.currencyCode,
+      table.idempotencyKey,
+    ),
+    uniqueIndex("act_provider_tx_idx").on(table.provider, table.providerTransactionId),
   ]
 );
-/**
- * 2.1 パラメータパターンマスタ (Params Patterns)
- * 同じパラメーターの定義（LevelParamDefDTO[]）の組み合わせをタイトル単位で使い回すため。
- */
 export const paramsPatterns = sqliteTable(
   "params_patterns",
   {
     id: text("id").primaryKey(),
     titleId: text("title_id").notNull(),
-    patternKey: text("pattern_key").notNull(), // パターン識別キー (例: "standard_rpg_stats")
-    name: text("name").notNull(), // パターン名
-    description: text("description"),
+    patternKey: text("pattern_key").notNull(), // 繝代ち繝ｼ繝ｳ隴伜挨繧ｭ繝ｼ (萓・ "standard_rpg_stats")
+    name: text("name").notNull(), // 繝代ち繝ｼ繝ｳ蜷・    description: text("description"),
     paramDefs: text("param_defs").default("[]").notNull(), // JSON: LevelParamDefDTO[]
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
@@ -320,6 +380,70 @@ export const bundles = sqliteTable(
   ]
 );
 
+export const gachaDefinitions = sqliteTable(
+  "gacha_definitions",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id")
+      .notNull()
+      .references(() => gameTitles.id, { onDelete: "cascade" }),
+    gachaKey: text("gacha_key").notNull(),
+    name: text("name").notNull(),
+    description: text("description").default("").notNull(),
+    bundleId: text("bundle_id")
+      .notNull()
+      .references(() => bundles.id, { onDelete: "restrict" }),
+    currencyCode: text("currency_code").notNull(),
+    singleCost: integer("single_cost").notNull().default(0),
+    // JSON: Array<{ count: number; cost: number }>
+    multiCosts: text("multi_costs").default("[]").notNull(),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("gacha_def_title_key_idx").on(table.titleId, table.gachaKey),
+    index("gacha_def_title_idx").on(table.titleId),
+  ]
+);
+
+/**
+ * Gacha draw log (append-only audit record).
+ * - Server-authoritative draw result snapshot.
+ * - Idempotency key prevents duplicate draws/consumption/rewards.
+ * - RNG seed + result snapshot stored for verification.
+ */
+export const gachaDrawLogs = sqliteTable(
+  "gacha_draw_logs",
+  {
+    id: text("id").primaryKey(),
+    titleId: text("title_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "restrict" }),
+    gachaId: text("gacha_id")
+      .notNull()
+      .references(() => gachaDefinitions.id, { onDelete: "restrict" }),
+    gachaKeySnapshot: text("gacha_key_snapshot").notNull(),
+    pullCount: integer("pull_count").notNull(),
+    currencyCode: text("currency_code").notNull(),
+    costAmount: integer("cost_amount").notNull(),
+    currencyTransactionId: text("currency_transaction_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    rngSeed: text("rng_seed").notNull(),
+    resultJson: text("result_json").notNull(), // immutable snapshot
+    resultHash: text("result_hash").notNull(),
+    createdAt: createdAtCol(),
+  },
+  (table) => [
+    uniqueIndex("gacha_draw_idempotency_idx").on(table.userId, table.titleId, table.idempotencyKey),
+    index("gacha_draw_player_idx").on(table.playerId),
+    index("gacha_draw_gacha_idx").on(table.gachaId),
+  ]
+);
 export const inventories = sqliteTable(
   "inventories",
   {
@@ -1052,8 +1176,6 @@ export const playersRelations = relations(players, ({ one, many }) => ({
     references: [user.id],
   }),
   bans: many(playerBans),
-  virtualCurrencies: many(virtualCurrencies),
-  virtualCurrencyTransactions: many(virtualCurrencyTransactions),
   inventories: many(inventories),
   userData: many(userData),
   sentFriendRequests: many(friends, { relationName: "FriendRequester" }),
@@ -1088,17 +1210,22 @@ export const playerBansRelations = relations(playerBans, ({ one }) => ({
   }),
 }));
 
-export const virtualCurrenciesRelations = relations(virtualCurrencies, ({ one }) => ({
-  player: one(players, {
-    fields: [virtualCurrencies.playerId],
-    references: [players.id],
+export const currencyDefinitionsRelations = relations(currencyDefinitions, ({ many }) => ({
+  balances: many(accountCurrencyBalances),
+  transactions: many(accountCurrencyTransactions),
+}));
+
+export const accountCurrencyBalancesRelations = relations(accountCurrencyBalances, ({ one }) => ({
+  user: one(user, {
+    fields: [accountCurrencyBalances.userId],
+    references: [user.id],
   }),
 }));
 
-export const virtualCurrencyTransactionsRelations = relations(virtualCurrencyTransactions, ({ one }) => ({
-  player: one(players, {
-    fields: [virtualCurrencyTransactions.playerId],
-    references: [players.id],
+export const accountCurrencyTransactionsRelations = relations(accountCurrencyTransactions, ({ one }) => ({
+  user: one(user, {
+    fields: [accountCurrencyTransactions.userId],
+    references: [user.id],
   }),
 }));
 
@@ -1137,6 +1264,18 @@ export const bundlesRelations = relations(bundles, ({ one }) => ({
     fields: [bundles.titleId],
     references: [gameTitles.id],
   }),
+}));
+
+export const gachaDefinitionsRelations = relations(gachaDefinitions, ({ one, many }) => ({
+  title: one(gameTitles, { fields: [gachaDefinitions.titleId], references: [gameTitles.id] }),
+  bundle: one(bundles, { fields: [gachaDefinitions.bundleId], references: [bundles.id] }),
+  draws: many(gachaDrawLogs),
+}));
+
+export const gachaDrawLogsRelations = relations(gachaDrawLogs, ({ one }) => ({
+  user: one(user, { fields: [gachaDrawLogs.userId], references: [user.id] }),
+  player: one(players, { fields: [gachaDrawLogs.playerId], references: [players.id] }),
+  gacha: one(gachaDefinitions, { fields: [gachaDrawLogs.gachaId], references: [gachaDefinitions.id] }),
 }));
 
 export const inventoriesRelations = relations(inventories, ({ one }) => ({

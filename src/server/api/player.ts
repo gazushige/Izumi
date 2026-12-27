@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq, isNull, lte, or, gt } from "drizzle-orm";
 import { sign } from "hono/jwt";
 import { createDb } from "../db";
-import { players, playerBans, virtualCurrencies, inventories, playerSkills, friends, gameTitles } from "../db/game-schema";
+import { players, playerBans, accountCurrencyBalances, inventories, playerSkills, friends, gameTitles } from "../db/game-schema";
 import { session as authSession } from "../db/auth-schema";
 import { playerAuth, type PlayerAuthEnv } from "../middleware/player-auth";
 
@@ -248,18 +248,25 @@ playerApi.post("/get_player_info", async (c) => {
 
   // 関連データは要求されたグループのみ取得する（通信量とDB読み取りを抑える）
   if (include.has("virtualCurrencies")) {
+    // Account-scoped balances (shared across players in the same account/title).
     const rows = await db
       .select({
-        id: virtualCurrencies.id,
-        playerId: virtualCurrencies.playerId,
-        currencyCode: virtualCurrencies.currencyCode,
-        paidBalance: virtualCurrencies.paidBalance,
-        freeBalance: virtualCurrencies.freeBalance,
-        version: virtualCurrencies.version,
-        updatedAt: virtualCurrencies.updatedAt,
+        id: accountCurrencyBalances.id,
+        userId: accountCurrencyBalances.userId,
+        titleId: accountCurrencyBalances.titleId,
+        currencyCode: accountCurrencyBalances.currencyCode,
+        paidBalance: accountCurrencyBalances.paidBalance,
+        freeBalance: accountCurrencyBalances.freeBalance,
+        version: accountCurrencyBalances.version,
+        updatedAt: accountCurrencyBalances.updatedAt,
       })
-      .from(virtualCurrencies)
-      .where(eq(virtualCurrencies.playerId, playerId))
+      .from(accountCurrencyBalances)
+      .where(
+        and(
+          eq(accountCurrencyBalances.userId, player.userId),
+          eq(accountCurrencyBalances.titleId, player.titleId),
+        ),
+      )
       .all();
     data.virtualCurrencies = rows;
   }

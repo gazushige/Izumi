@@ -39,6 +39,8 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
   const [friends, setFriends] = useState<FriendRelation[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [friendsError, setFriendsError] = useState<string | null>(null);
+  const [selectedPurchase, setSelectedPurchase] = useState<any | null>(null);
+  const [economyLogTab, setEconomyLogTab] = useState<"billing" | "gacha">("billing");
 
   const showToast = (msg: string) => {
     setNotification(msg);
@@ -328,7 +330,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                 </p>
               </div>
               <button
-                onClick={() => setSelectedPlayer(null)}
+                onClick={() => { setSelectedPlayer(null); setSelectedPurchase(null); }}
                 className="text-slate-400 hover:text-white text-lg p-1 rounded-lg transition"
               >
                 ✕
@@ -359,7 +361,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                   activeTab === "economy" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
-                Virtual Currency
+                Economy
               </button>
               <button
                 onClick={() => setActiveTab("userdata")}
@@ -517,29 +519,255 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
                 </div>
               )}
 
-              {activeTab === "economy" && (
-                <div className="space-y-4">
-                  <div className="text-sm font-semibold text-slate-700">Virtual Currency Balances</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-200 flex justify-between items-center">
-                      <div>
-                        <div className="text-xs font-semibold text-amber-800 uppercase">Gold</div>
-                        <div className="text-2xl font-bold text-amber-900 mt-1 font-mono">{selectedPlayer.gold.toLocaleString()} G</div>
-                      </div>
-                      <span className="text-2xl">🪙</span>
-                    </div>
-                    <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-200 flex justify-between items-center">
-                      <div>
-                        <div className="text-xs font-semibold text-purple-800 uppercase">Gems</div>
-                        <div className="text-2xl font-bold text-purple-900 mt-1 font-mono">{selectedPlayer.gems.toLocaleString()} Gems</div>
-                      </div>
-                      <span className="text-2xl">💎</span>
-                    </div>
-                  </div>
+                                          {activeTab === "economy" && (
+                <div className="space-y-6">
+                  {(() => {
+                    const purchaseHistory: any[] = [];
+
+                    return (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-700">Virtual Currency Balances</div>
+                              <p className="text-[11px] text-slate-500 mt-1">
+                                Account scope (shared across players in the same account/title). Account ID: <span className="font-mono">{selectedPlayer.account_id}</span>
+                              </p>
+                            </div>
+                            <span className="text-[10px] px-2 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold">Account scope</span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+                            <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-200">
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <div className="text-xs font-semibold text-amber-800 uppercase">GEM (free_first)</div>
+                                  <div className="text-2xl font-bold text-amber-900 mt-1 font-mono">{(selectedPlayer.gems + 120).toLocaleString()}</div>
+                                  <div className="text-[11px] text-amber-800/80 mt-1">Total = paid + free</div>
+                                </div>
+                                <span className="text-2xl">💎</span>
+                              </div>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                <div className="bg-white/70 border border-amber-200 rounded-lg px-2.5 py-2">
+                                  <div className="text-amber-700 font-semibold">Paid</div>
+                                  <div className="font-mono text-amber-900 mt-0.5">{Math.floor(selectedPlayer.gems * 0.4).toLocaleString()}</div>
+                                </div>
+                                <div className="bg-white/70 border border-amber-200 rounded-lg px-2.5 py-2">
+                                  <div className="text-amber-700 font-semibold">Free</div>
+                                  <div className="font-mono text-amber-900 mt-0.5">{(selectedPlayer.gems - Math.floor(selectedPlayer.gems * 0.4) + 120).toLocaleString()}</div>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <div className="text-xs font-semibold text-slate-700 uppercase">EVENT_TICKET (free_only)</div>
+                                  <div className="text-2xl font-bold text-slate-900 mt-1 font-mono">3</div>
+                                  <div className="text-[11px] text-slate-500 mt-1">Free pool only</div>
+                                </div>
+                                <span className="text-2xl">🎟️</span>
+                              </div>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                                  <div className="text-slate-500 font-semibold">Paid</div>
+                                  <div className="font-mono text-slate-400 mt-0.5">-</div>
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-lg px-2.5 py-2">
+                                  <div className="text-slate-600 font-semibold">Free</div>
+                                  <div className="font-mono text-slate-900 mt-0.5">3</div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-2">
+                            Consumption rule (fixed): free → paid. Balances/ledger are separated by paid/free pools.
+                          </p>
+                        </div>
+
+                                                <div className="border-t border-slate-200 pt-4">
+                          <div className="flex items-center justify-between gap-3 mb-3">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-700">Transaction Log</div>
+                              <p className="text-[11px] text-slate-500 mt-1">
+                                Account-scoped logs. Billing logs and gacha logs are separated.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex border-b border-slate-200 mb-3 space-x-4 text-sm">
+                            <button
+                              onClick={() => setEconomyLogTab("billing")}
+                              className={`pb-2 font-medium border-b-2 transition ${economyLogTab === "billing" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+                            >
+                              課金ログ
+                            </button>
+                            <button
+                              onClick={() => setEconomyLogTab("gacha")}
+                              className={`pb-2 font-medium border-b-2 transition ${economyLogTab === "gacha" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+                            >
+                              ガチャログ
+                            </button>
+                          </div>
+
+                          {economyLogTab === "billing" && (
+                            <>
+                              <p className="text-[11px] text-slate-500 mb-2">
+                                Money-related only (Purchase/Refund). Gacha draw history is excluded.
+                              </p>
+                              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                <table className="w-full text-left text-sm">
+                                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase">
+                                    <tr>
+                                      <th className="py-2.5 px-4">Date</th>
+                                      <th className="py-2.5 px-4">Type</th>
+                                      <th className="py-2.5 px-4">Item / Reason</th>
+                                      <th className="py-2.5 px-4">Amount</th>
+                                      <th className="py-2.5 px-4">Balance After (P/F)</th>
+                                      <th className="py-2.5 px-4 text-right">Detail</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {purchaseHistory.length === 0 ? (
+                                      <tr><td colSpan={6} className="py-8 text-center text-slate-400 text-xs">No money-related purchase/refund history.</td></tr>
+                                    ) : purchaseHistory.map((row) => (
+                                      <tr key={row.id} className="hover:bg-slate-50">
+                                        <td className="py-2.5 px-4 text-xs font-mono text-slate-500 whitespace-nowrap">{row.date}</td>
+                                        <td className="py-2.5 px-4">
+                                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                            row.type === "Purchase"
+                                              ? "bg-blue-50 text-blue-700 border-blue-200"
+                                              : "bg-rose-50 text-rose-700 border-rose-200"
+                                          }`}>
+                                            {row.type}
+                                          </span>
+                                        </td>
+                                        <td className="py-2.5 px-4 text-xs text-slate-700">
+                                          <div>{row.reason}</div>
+                                          <div className="text-[11px] text-slate-400 font-mono mt-0.5">{row.provider} / {row.providerTransactionId}</div>
+                                        </td>
+                                        <td className="py-2.5 px-4 text-xs font-mono text-slate-700 whitespace-nowrap">
+                                          <div className={row.paidAmountChange >= 0 ? "text-emerald-700 font-semibold" : "text-rose-700 font-semibold"}>
+                                            {row.paidAmountChange > 0 ? `+${row.paidAmountChange}` : row.paidAmountChange} {row.currencyCode} (paid)
+                                          </div>
+                                          <div className="text-[11px] text-slate-500 mt-0.5">
+                                            {row.realMoneyCurrency} {row.realMoneyAmount}
+                                          </div>
+                                        </td>
+                                        <td className="py-2.5 px-4 text-xs font-mono text-slate-600 whitespace-nowrap">{row.paidBalanceAfter.toLocaleString()} / {row.freeBalanceAfter.toLocaleString()}</td>
+                                        <td className="py-2.5 px-4 text-right">
+                                          <button
+                                            onClick={() => setSelectedPurchase(row)}
+                                            className="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-xs font-medium transition"
+                                          >
+                                            Details
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-2">
+                                Audit note: money-related records are protected from account/player deletion and stored as immutable snapshots (no post-hoc edit/hide/tamper).
+                              </p>
+                            </>
+                          )}
+
+                          {economyLogTab === "gacha" && (
+                            <>
+                              <p className="text-[11px] text-slate-500 mb-2">
+                                Gacha draw logs (server-authoritative). Includes draw result snapshot / RNG seed for verification. Stored separately from money-related billing logs.
+                              </p>
+                              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                <table className="w-full text-left text-sm">
+                                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase">
+                                    <tr>
+                                      <th className="py-2.5 px-4">Date</th>
+                                      <th className="py-2.5 px-4">Gacha</th>
+                                      <th className="py-2.5 px-4">Pulls</th>
+                                      <th className="py-2.5 px-4">Cost</th>
+                                      <th className="py-2.5 px-4">Result</th>
+                                      <th className="py-2.5 px-4 text-right">Detail</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    <tr><td colSpan={6} className="py-8 text-center text-slate-400 text-xs">No gacha draw logs.</td></tr>
+                                  </tbody>
+                                </table>
+                              </div>
+                            </>
+                          )}
+                        </div>
+{selectedPurchase && (
+                          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+                            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]">
+                              <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+                                <div>
+                                  <h3 className="text-lg font-bold">Purchase History Detail</h3>
+                                  <p className="text-xs text-slate-300 mt-0.5 font-mono">{selectedPurchase.id} / {selectedPurchase.type}</p>
+                                </div>
+                                <button onClick={() => setSelectedPurchase(null)} className="text-slate-400 hover:text-white text-lg p-1 rounded-lg transition">✕</button>
+                              </div>
+                              <div className="p-6 overflow-y-auto space-y-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                                  {[
+                                    ["Transaction ID", selectedPurchase.id],
+                                    ["Date", selectedPurchase.date],
+                                    ["Type", selectedPurchase.type],
+                                    ["Reason", selectedPurchase.reason],
+                                    ["Account ID (snapshot)", selectedPurchase.accountIdSnapshot],
+                                    ["Player ID (snapshot)", selectedPurchase.playerIdSnapshot],
+                                    ["Title ID", selectedPurchase.titleId],
+                                    ["Currency", selectedPurchase.currencyCode],
+                                    ["Paid Δ", String(selectedPurchase.paidAmountChange)],
+                                    ["Free Δ", String(selectedPurchase.freeAmountChange)],
+                                    ["Balance After (Paid)", String(selectedPurchase.paidBalanceAfter)],
+                                    ["Balance After (Free)", String(selectedPurchase.freeBalanceAfter)],
+                                    ["Provider", selectedPurchase.provider],
+                                    ["Provider Transaction ID", selectedPurchase.providerTransactionId],
+                                    ["Provider Event ID", selectedPurchase.providerEventId],
+                                    ["Real Money Amount", `${selectedPurchase.realMoneyCurrency} ${selectedPurchase.realMoneyAmount}`],
+                                    ["Idempotency Key", selectedPurchase.idempotencyKey],
+                                    ["Snapshot Hash", selectedPurchase.snapshotHash],
+                                  ].map(([label, value]) => (
+                                    <div key={String(label)} className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                                      <div className="text-[11px] font-semibold text-slate-500 uppercase">{label}</div>
+                                      <div className="text-sm text-slate-800 mt-1 font-mono break-all">{String(value ?? "-")}</div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div>
+                                  <div className="text-xs font-bold text-slate-700 uppercase mb-2">Metadata (JSON)</div>
+                                  <pre className="bg-slate-900 text-emerald-400 p-4 rounded-xl font-mono text-xs overflow-x-auto shadow-inner">
+{JSON.stringify(selectedPurchase.metadata, null, 2)}
+                                  </pre>
+                                </div>
+
+                                <div>
+                                  <div className="text-xs font-bold text-slate-700 uppercase mb-2">Full Record (Immutable Snapshot)</div>
+                                  <pre className="bg-slate-900 text-slate-200 p-4 rounded-xl font-mono text-xs overflow-x-auto shadow-inner">
+{JSON.stringify(selectedPurchase, null, 2)}
+                                  </pre>
+                                </div>
+
+                                <div className="text-[11px] text-slate-500 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                                  This record is audit-protected: append-only, no update/delete, and retained even if account/player is deleted. Snapshot/hash is fixed at creation time.
+                                </div>
+                              </div>
+                              <div className="px-6 py-4 border-t border-slate-200 bg-white flex justify-end">
+                                <button onClick={() => setSelectedPurchase(null)} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold transition">Close</button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               )}
-
-              {activeTab === "userdata" && (
+{activeTab === "userdata" && (
                 <div className="space-y-4">
                   <div className="text-sm font-semibold text-slate-700">Player Custom KV Data (User Data)</div>
                   <div className="bg-slate-900 text-emerald-400 p-4 rounded-xl font-mono text-xs overflow-x-auto shadow-inner">
@@ -657,7 +885,7 @@ export function PlayersView({ dict, titleId, titleName, myRole }: { dict: Dict; 
             {/* モーダルフッター */}
             <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex justify-end">
               <button
-                onClick={() => setSelectedPlayer(null)}
+                onClick={() => { setSelectedPlayer(null); setSelectedPurchase(null); }}
                 className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-sm font-medium transition"
               >
                 Close

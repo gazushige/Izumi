@@ -22,6 +22,8 @@ import { SupportView } from "./features/support/SupportView";
 import { EventsView } from "./features/events/EventsView";
 import { AnalyticsView } from "./features/analytics/AnalyticsView";
 import { LeaderboardView } from "./features/leaderboard/LeaderboardView";
+import { GachaView } from "./features/gacha/GachaView";
+import { EconomyView } from "./features/economy/EconomyView";
 import { Sidebar } from "./layout/Sidebar";
 import { Header } from "./layout/Header";
 import { UnderDevelopmentView } from "./layout/UnderDevelopmentView";
@@ -50,6 +52,7 @@ export default function App() {
 
   // アセット設定は wrangler.jsonc (サーバー設定) から取得する
   const [appConfig, setAppConfig] = useState<AppConfig>(DEFAULT_CONFIG);
+
 
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -163,6 +166,10 @@ export default function App() {
         return <AnalyticsView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       case "leaderboard":
         return <LeaderboardView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} myRole={myRole} />;
+      case "lottery":
+        return <GachaView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
+      case "economy":
+        return <EconomyView dict={dict} titleId={currentTitle.id} titleName={currentTitle.name} />;
       default:
         return <UnderDevelopmentView dict={dict} menu={menu} titleName={currentTitle.name} onBack={() => setMenu("dashboard")} />;
     }

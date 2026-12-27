@@ -157,16 +157,36 @@ export interface PlayerBanDTO {
 }
 
 // ---------------------------------------------------------------------------
-// Virtual Currency (課金通貨。ゲーム内通貨(ゴールド等)は Item として扱う)
+// Virtual Currency (game economy currency). Account-scoped (1 account : N players).
+// NOTE: "Billing/payment" integration is BETA (mechanism only). Gacha currently uses free gems only.
 // ---------------------------------------------------------------------------
 
-export interface VirtualCurrencyDTO {
+export const BALANCE_POLICIES = ["free_first", "paid_only", "free_only"] as const;
+export type BalancePolicy = (typeof BALANCE_POLICIES)[number];
+
+/** Currency definition (title-scoped master). */
+export interface CurrencyDefinitionDTO {
   id: string;
-  playerId: string;
+  titleId: string;
+  currencyCode: string;
+  name: string;
+  description: string;
+  balancePolicy: BalancePolicy;
+  iconUrl?: string | null;
+  isActive: boolean;
+  createdAt: EpochMs;
+  updatedAt: EpochMs;
+}
+
+/** Account-scoped balance. paid/free pools are separated; consumption is fixed free -> paid. */
+export interface AccountCurrencyBalanceDTO {
+  id: string;
+  userId: string;
+  titleId: string;
   currencyCode: string;
   paidBalance: number;
   freeBalance: number;
-  /** 楽観ロック用。更新時は version を条件にする */
+  /** Optimistic lock. Update with WHERE version = ?. */
   version: number;
   updatedAt: EpochMs;
 }
@@ -180,21 +200,43 @@ export const VIRTUAL_CURRENCY_TRANSACTION_TYPES = [
 export type VirtualCurrencyTransactionType =
   (typeof VIRTUAL_CURRENCY_TRANSACTION_TYPES)[number];
 
-export interface VirtualCurrencyTransactionDTO {
+/**
+ * Account-scoped currency transaction ledger.
+ * Money-related history = Purchase/Refund (gacha draw logs are separate).
+ * Provider receipt identifiers are stored in normalized columns for dedupe/audit;
+ * provider-specific payload goes to metadata JSON.
+ */
+export interface AccountCurrencyTransactionDTO {
   id: string;
-  playerId: string;
+  userId: string;
+  titleId: string;
   currencyCode: string;
   transactionType: VirtualCurrencyTransactionType;
   paidAmountChange: number;
   freeAmountChange: number;
   paidBalanceAfter: number;
   freeBalanceAfter: number;
-  /** (playerId, idempotencyKey) で一意にする */
+  /** Unique per (userId,titleId,currencyCode,idempotencyKey) when present. */
   idempotencyKey?: string | null;
   reason: string;
+  // Payment provider fields (BETA). Used for money-related records.
+  provider?: string | null;
+  providerTransactionId?: string | null;
+  providerEventId?: string | null;
+  realMoneyAmount?: number | null;
+  realMoneyCurrency?: string | null;
+  metadata?: JsonValue | null;
+  // Audit snapshot (immutable)
+  accountIdSnapshot: string;
+  playerIdSnapshot?: string | null;
+  snapshotJson: string;
+  snapshotHash: string;
   createdAt: EpochMs;
 }
 
+// Backward-compatible aliases during migration to account-scoped model.
+export type VirtualCurrencyDTO = AccountCurrencyBalanceDTO;
+export type VirtualCurrencyTransactionDTO = AccountCurrencyTransactionDTO;
 // ---------------------------------------------------------------------------
 // Item / Inventory
 // ---------------------------------------------------------------------------

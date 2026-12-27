@@ -141,6 +141,27 @@
       "when": 1798290379021,
       "tag": "0019_slim_stephen_strange",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798337362304,
+      "tag": "0020_broad_matthew_murdock",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798345212449,
+      "tag": "0021_clean_colonel_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1798353381719,
+      "tag": "0022_sad_arclight",
+      "breakpoints": true
     }
   ]
 }

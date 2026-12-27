@@ -13,6 +13,8 @@ import { levelAdminApi } from "./admin/level";
 import { skillsAdminApi } from "./admin/skills";
 import { supportAdminApi } from "./admin/support";
 import { leaderboardAdminApi } from "./admin/leaderboard";
+import { currencyAdminApi } from "./admin/currency";
+import { gachaAdminApi } from "./admin/gacha";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -71,6 +73,8 @@ app.route("/api/admin/level", levelAdminApi);
 app.route("/api/admin/skills", skillsAdminApi);
 app.route("/api/admin/support", supportAdminApi);
 app.route("/api/admin/leaderboards", leaderboardAdminApi);
+app.route("/api/admin/currency", currencyAdminApi);
+app.route("/api/admin/gacha", gachaAdminApi);
 
 app.route("/api/v1/client", clientApi);
 app.route("/api/v1/server", serverApi);

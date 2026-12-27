@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { createAuth, type Env } from "../auth";
 import { createDb } from "../db";
 import { user } from "../db/auth-schema";
-import { players, playerBans, virtualCurrencies, friends, guildMembers, guilds } from "../db/game-schema";
+import { players, playerBans, accountCurrencyBalances, friends, guildMembers, guilds } from "../db/game-schema";
 import { eq, and, isNull, or, inArray } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
@@ -48,10 +48,11 @@ playersAdminApi.get("/:titleId", requirePermission("users", "read"), async (c) =
   const result = await Promise.all(
     rows.map(async ({ player, user: u }) => {
       // 通貨残高合計
+      // Account-scoped balances (user_id + title_id). Shared across players in same account/title.
       const currencies = await db
         .select()
-        .from(virtualCurrencies)
-        .where(eq(virtualCurrencies.playerId, player.id))
+        .from(accountCurrencyBalances)
+        .where(and(eq(accountCurrencyBalances.userId, player.userId), eq(accountCurrencyBalances.titleId, player.titleId)))
         .all();
 
       const goldRecord = currencies.find((vc) => vc.currencyCode === "GOLD");
