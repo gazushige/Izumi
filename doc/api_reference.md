@@ -73,6 +73,7 @@ API により形式が2系統ある（現状の実装差）。
 | サポート | POST | [`/api/v1/client/support/tickets`](#post-api-v1-client-support-tickets) | Bearer + x-api-key(条件付き) | 問い合わせ作成 |
 | サポート | POST | [`/api/v1/client/support/reports`](#post-api-v1-client-support-reports) | Bearer + x-api-key(条件付き) | プレイヤー通報 |
 | サポート | POST | [`/api/v1/client/support/feedback`](#post-api-v1-client-support-feedback) | Bearer + x-api-key(条件付き) | フィードバック送信 |
+| ガチャ | POST | [`/api/v1/client/draw_lottery`](#post-api-v1-client-draw-lottery) | Bearer（playerAuth） | ガチャ抽選実行 |
 | タイトル公開 | GET | [`/api/v1/client/titles/:titleId/game-date`](#get-api-v1-client-titles-titleid-game-date) | x-api-key(条件付き) | ゲーム内日付取得 |
 | サーバー(UserData) | GET | [`/api/v1/server/userdata`](#get-api-v1-server-userdata) | x-api-key(条件付き) | UserData 取得（サーバー権限） |
 | サーバー(UserData) | POST | [`/api/v1/server/userdata`](#post-api-v1-server-userdata) | x-api-key(条件付き) | UserData upsert（Server書込） |
@@ -133,6 +134,20 @@ API により形式が2系統ある（現状の実装差）。
 | 管理(スキル) | GET | [`/api/admin/skills/trees/:titleId`](#get-api-admin-skills-trees-titleid) | 管理者セッション + 権限 | スキルツリー(DAG)一覧 |
 | 管理(スキル) | POST | [`/api/admin/skills/trees/:titleId`](#post-api-admin-skills-trees-titleid) | 管理者セッション + 権限 | スキルツリー保存 |
 | 管理(スキル) | DELETE | [`/api/admin/skills/trees/:titleId/:id`](#delete-api-admin-skills-trees-titleid-id) | 管理者セッション + 権限 | スキルツリー削除 |
+| 管理(通貨) | GET | [`/api/admin/currency/:titleId`](#get-api-admin-currency-titleid) | 管理者セッション + 権限 | 通貨定義一覧 |
+| 管理(通貨) | POST | [`/api/admin/currency/:titleId`](#post-api-admin-currency-titleid) | 管理者セッション + 権限 | 通貨定義作成 |
+| 管理(通貨) | PUT | [`/api/admin/currency/:id`](#put-api-admin-currency-id) | 管理者セッション + 権限 | 通貨定義更新 |
+| 管理(通貨) | DELETE | [`/api/admin/currency/:id`](#delete-api-admin-currency-id) | 管理者セッション + 権限 | 通貨定義削除 |
+| 管理(ガチャ) | GET | [`/api/admin/gacha/:titleId`](#get-api-admin-gacha-titleid) | 管理者セッション + 権限 | ガチャ定義一覧 |
+| 管理(ガチャ) | POST | [`/api/admin/gacha/:titleId`](#post-api-admin-gacha-titleid) | 管理者セッション + 権限 | ガチャ定義作成 |
+| 管理(ガチャ) | PUT | [`/api/admin/gacha/:id`](#put-api-admin-gacha-id) | 管理者セッション + 権限 | ガチャ定義更新 |
+| 管理(ガチャ) | DELETE | [`/api/admin/gacha/:id`](#delete-api-admin-gacha-id) | 管理者セッション + 権限 | ガチャ定義削除 |
+| 管理(リーダーボード) | GET | [`/api/admin/leaderboards/boards/:titleId`](#get-api-admin-leaderboards-boards-titleid) | 管理者セッション + 権限 | ボード定義一覧 |
+| 管理(リーダーボード) | POST | [`/api/admin/leaderboards/boards/:titleId`](#post-api-admin-leaderboards-boards-titleid) | 管理者セッション + 権限 | ボード定義作成 |
+| 管理(リーダーボード) | DELETE | [`/api/admin/leaderboards/boards/:titleId/:leaderboardName`](#delete-api-admin-leaderboards-boards-titleid-leaderboardname) | 管理者セッション + 権限 | ボード定義削除（エントリも削除） |
+| 管理(リーダーボード) | GET | [`/api/admin/leaderboards/entries/:titleId`](#get-api-admin-leaderboards-entries-titleid) | 管理者セッション + 権限 | エントリ一覧 |
+| 管理(リーダーボード) | POST | [`/api/admin/leaderboards/entries/:titleId`](#post-api-admin-leaderboards-entries-titleid) | 管理者セッション + 権限 | エントリ登録/更新 |
+| 管理(リーダーボード) | DELETE | [`/api/admin/leaderboards/entries/:entryId`](#delete-api-admin-leaderboards-entries-entryid) | 管理者セッション + 権限 | エントリ削除 |
 | 管理(サポート) | GET | [`/api/admin/support/:titleId/tickets`](#get-api-admin-support-titleid-tickets) | 管理者セッション + 権限 | 問い合わせ一覧 |
 | 管理(サポート) | PUT | [`/api/admin/support/tickets/:ticketId`](#put-api-admin-support-tickets-ticketid) | 管理者セッション + 権限 | 問い合わせ更新 |
 | 管理(サポート) | POST | [`/api/admin/support/tickets/:ticketId/messages`](#post-api-admin-support-tickets-ticketid-messages) | 管理者セッション + 権限 | 問い合わせ返信 |
@@ -652,6 +667,57 @@ API により形式が2系統ある（現状の実装差）。
   ```json
   { "success": true, "data": { "titleId": "string", "dateResetHourUtc": 0, "gameDate": "YYYY-MM-DD", "calculatedAt": 0 } }
   ```
+### 2.7 ガチャ
+
+<a id="post-api-v1-client-draw-lottery"></a>
+#### POST /api/v1/client/draw_lottery
+| 項目 | 内容 |
+|---|---|
+| 概要 | ガチャ抽選を実行する（サーバー権威）。通貨消費・景品付与・ログ記録をサーバー側で行い、結果のみ返す。 |
+| 認証 | Bearer ゲーム JWT（`playerAuth` 必須） |
+| リクエストヘッダー | `Authorization: Bearer <gameJWT>`（必須）<br>`Content-Type: application/json`（推奨） |
+| リクエストボディ | 下記JSON |
+| レスポンスデータ (200) | 下記JSON |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400 INVALID_REQUEST`（バリデーション不正 / inactive / unsupported / invalid / free_only 等）<br>`401 UNAUTHORIZED`（トークン不備/不正/期限切れ）<br>`404 NOT_FOUND`（ガチャ等が存在しない）<br>`409 CONFLICT`（残高不足など）<br>`500 INTERNAL_ERROR` |
+
+**リクエストボディ**
+
+```json
+{
+  "gachaKey": "string (必須, 1〜128文字)",
+  "pullCount": 1,
+  "idempotencyKey": "string (必須, 8〜128文字)"
+}
+```
+
+- `pullCount`: 1以上の整数（最大100）。
+- `idempotencyKey`: 冪等キー。同じキーで再送した場合は再実行せず同一結果を返す（リトライ安全）。
+
+**レスポンスデータ (200)**
+
+```json
+{
+  "success": true,
+  "data": {
+    "idempotentReplay": false,
+    "drawId": "string",
+    "gachaKey": "string",
+    "pullCount": 1,
+    "currencyCode": "string",
+    "costAmount": 0,
+    "prizes": [],
+    "balance": {}
+  }
+}
+```
+
+**詳細**
+- 対象プレイヤー/タイトルは JWT（`playerAuth`）から特定する。クライアントから `playerId/titleId` を信用しない。
+- 抽選・通貨消費・インベントリ付与・ログはサービス層で原子的に処理する。
+- `idempotencyKey` により冪等（同一キーの再送は `idempotentReplay: true` で既存結果を返す）。
+
+
 ---
 
 ## 3. サーバー向け API（v1 / サーバー権限）
@@ -1384,7 +1450,206 @@ API により形式が2系統ある（現状の実装差）。
 | リクエストボディ | なし |
 | レスポンスデータ (200) | `{ "success": true }` |
 | レスポンスヘッダー | `Content-Type: application/json` |
-### 4.10 サポート管理（問い合わせ / 通報 / フィードバック）
+
+### 4.10 通貨管理（エコノミー）
+
+通貨定義（`currency_definitions`）の管理。実際の残高増減は `services/economy.ts` の `applyCurrencyTransaction`（アカウントスコープ・paid/free分離・冪等キー対応）で扱うが、現時点でこのサービスを直接呼ぶ公開APIルートは未実装（管理画面/他機能からの内部利用を想定）。
+
+<a id="get-api-admin-currency-titleid"></a>
+#### GET /api/admin/currency/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | タイトル内の通貨定義一覧を返す。 |
+| 認証 | 管理者セッション + `contents:read` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `titleId` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true, "currencies": [ { "id","titleId","currencyCode","name","description","balancePolicy","iconUrl","isActive","createdAt","updatedAt" } ] }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+
+<a id="post-api-admin-currency-titleid"></a>
+#### POST /api/admin/currency/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | 通貨定義を作成する。 |
+| 認証 | 管理者セッション + `contents:create` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `titleId` |
+| リクエストボディ | `{ "currencyCode":"string(必須)","name":"string(必須)","description"?:"string","balancePolicy"?:"free_first\|paid_only\|free_only"(既定 free_first),"iconUrl"?:"string|null","isActive"?:boolean(既定 true) }` |
+| レスポンスデータ (200) | `{ "success": true, "currency": { ... } }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`（必須不足/不正値）, `409`（currencyCode重複） |
+
+<a id="put-api-admin-currency-id"></a>
+#### PUT /api/admin/currency/:id
+| 項目 | 内容 |
+|---|---|
+| 概要 | 通貨定義を更新する。 |
+| 認証 | 管理者セッション + `contents:update` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `id` |
+| リクエストボディ | POST と同様のフィールド（任意） |
+| レスポンスデータ (200) | `{ "success": true, "currency": { ... } }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`, `404`, `409` |
+
+<a id="delete-api-admin-currency-id"></a>
+#### DELETE /api/admin/currency/:id
+| 項目 | 内容 |
+|---|---|
+| 概要 | 通貨定義を削除する。 |
+| 認証 | 管理者セッション + `contents:delete` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `id` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `404` |
+
+### 4.11 ガチャ管理
+
+<a id="get-api-admin-gacha-titleid"></a>
+#### GET /api/admin/gacha/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | タイトル内のガチャ定義一覧を返す。 |
+| 認証 | 管理者セッション + `contents:read` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `titleId` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true, "gachas": [ { "id","titleId","gachaKey","name","description","bundleId","currencyCode","singleCost","multiCosts":[{"count","cost"}],"isActive","createdAt","updatedAt" } ] }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+
+<a id="post-api-admin-gacha-titleid"></a>
+#### POST /api/admin/gacha/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | ガチャ定義を作成する。 |
+| 認証 | 管理者セッション + `contents:create` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `titleId` |
+| リクエストボディ | `{ "gachaKey":"string(必須)","name":"string(必須)","bundleId":"string(必須)","currencyCode":"string(必須)","singleCost":0,"description"?:"string","multiCosts"?":[{"count":10,"cost":900}],"isActive"?:boolean(既定 true) }` |
+| レスポンスデータ (200) | `{ "success": true, "gacha": { ... } }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`（必須不足/不正値/bundle不存在）, `409`（gachaKey重複） |
+| 詳細 | `multiCosts` は `count>=2` かつ `cost>=0` の整数のみ有効。`bundleId` は同一タイトル内の bundle である必要がある。 |
+
+<a id="put-api-admin-gacha-id"></a>
+#### PUT /api/admin/gacha/:id
+| 項目 | 内容 |
+|---|---|
+| 概要 | ガチャ定義を更新する。 |
+| 認証 | 管理者セッション + `contents:update` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `id` |
+| リクエストボディ | POST と同様のフィールド（任意） |
+| レスポンスデータ (200) | `{ "success": true, "gacha": { ... } }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`, `404`, `409` |
+
+<a id="delete-api-admin-gacha-id"></a>
+#### DELETE /api/admin/gacha/:id
+| 項目 | 内容 |
+|---|---|
+| 概要 | ガチャ定義を削除する。 |
+| 認証 | 管理者セッション + `contents:delete` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `id` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `404` |
+
+### 4.12 リーダーボード管理
+
+<a id="get-api-admin-leaderboards-boards-titleid"></a>
+#### GET /api/admin/leaderboards/boards/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | リーダーボード（ボード）定義一覧を返す。 |
+| 認証 | 管理者セッション + `contents:read` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `titleId` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true, "boards": [ { "id","titleId","leaderboardName","displayName","description","sortOrder":"asc\|desc","recordMode":"append\|best","seasonKey","isArchived","createdAt","updatedAt","entryCount" } ] }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| 詳細 | `entryCount` は同一タイトル内の当該ボードのエントリ件数。 |
+
+<a id="post-api-admin-leaderboards-boards-titleid"></a>
+#### POST /api/admin/leaderboards/boards/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | リーダーボード（ボード）定義を作成する。 |
+| 認証 | 管理者セッション + `contents:create` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `titleId` |
+| リクエストボディ | `{ "leaderboardName":"string(必須, /^[a-zA-Z0-9_.-]{1,64}$/)","displayName"?:"string","description"?:"string","sortOrder"?:"asc\|desc"(既定 desc),"recordMode"?:"append\|best"(既定 best),"seasonKey"?:"string|null" }` |
+| レスポンスデータ (201) | `{ "success": true, "board": { ... } }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`（必須不足/形式不正）, `409`（同名ボード既存） |
+
+<a id="delete-api-admin-leaderboards-boards-titleid-leaderboardname"></a>
+#### DELETE /api/admin/leaderboards/boards/:titleId/:leaderboardName
+| 項目 | 内容 |
+|---|---|
+| 概要 | ボード定義とそのエントリを削除する。 |
+| 認証 | 管理者セッション + `contents:delete` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `titleId`, `leaderboardName`（URLエンコード可） |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`（leaderboardName不足） |
+| 詳細 | エントリを先に削除してから定義を削除する。 |
+
+<a id="get-api-admin-leaderboards-entries-titleid"></a>
+#### GET /api/admin/leaderboards/entries/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | リーダーボードエントリ一覧を返す。 |
+| 認証 | 管理者セッション + `contents:read` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `titleId` |
+| クエリパラメータ | `name`(任意, ボード名), `sort`(任意, `asc\|desc`), `limit`(任意, 1〜500, 既定100), `offset`(任意, 既定0) |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true, "entries": [ { "id","titleId","leaderboardName","playerId","playerDisplayName","score","metadata","createdAt","updatedAt" } ], "total": 0, "limit": 100, "offset": 0, "sort": "desc" }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| 詳細 | `name` 指定時はボード定義の `sortOrder` を既定ソートに使う（`sort` クエリで上書き可）。同点時は `updatedAt` 昇順、最後に `id` で安定化。 |
+
+<a id="post-api-admin-leaderboards-entries-titleid"></a>
+#### POST /api/admin/leaderboards/entries/:titleId
+| 項目 | 内容 |
+|---|---|
+| 概要 | エントリを登録/更新する（APIのみ）。 |
+| 認証 | 管理者セッション + `contents:update` |
+| リクエストヘッダー | セッション Cookie, `Content-Type: application/json` |
+| パスパラメータ | `titleId` |
+| リクエストボディ | `{ "leaderboardName":"string(必須)","playerId":"string(必須)","score":0,"mode"?:"best\|always"(既定 best),"metadata"?:any(JSON化可能) }` |
+| レスポンスデータ (200/201) | 下記参照 |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `400`（入力不正/プレイヤーが別タイトル）, `404`（ボード定義またはプレイヤー不存在） |
+| 詳細 | `recordMode=append` のボードは常に新規行を追加。`recordMode=best` は1プレイヤー1行で、`mode=best` なら既存より良いスコアのみ更新、`mode=always` なら上書き。`sortOrder=asc` は小さいほど良い。 |
+
+**レスポンスデータ例（bestモード・スキップ）**
+
+```json
+{ "success": true, "id": "...", "updated": false, "skipped": true, "reason": "Score is not better than current best.", "currentScore": 100 }
+```
+
+<a id="delete-api-admin-leaderboards-entries-entryid"></a>
+#### DELETE /api/admin/leaderboards/entries/:entryId
+| 項目 | 内容 |
+|---|---|
+| 概要 | エントリを削除する。 |
+| 認証 | 管理者セッション + `contents:delete` |
+| リクエストヘッダー | セッション Cookie |
+| パスパラメータ | `entryId` |
+| リクエストボディ | なし |
+| レスポンスデータ (200) | `{ "success": true }` |
+| レスポンスヘッダー | `Content-Type: application/json` |
+| エラー | `404` |
+
+### 4.13 サポート管理（問い合わせ / 通報 / フィードバック）
 
 <a id="get-api-admin-support-titleid-tickets"></a>
 #### GET /api/admin/support/:titleId/tickets
