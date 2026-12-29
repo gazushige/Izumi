@@ -3,6 +3,7 @@
 
 interface Bindings {
   DB: D1Database;
+  CACHE?: KVNamespace;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
 

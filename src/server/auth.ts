@@ -16,6 +16,8 @@ import {
 
 export interface Env {
   DB: D1Database;
+  // Optional KV for cache-aside reads (e.g. item definitions). Missing binding falls back to DB.
+  CACHE?: KVNamespace;
 
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;

@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { createDb } from "../db";
 import type { Env } from "../auth";
-import { bundles, itemDefinitions } from "../db/game-schema";
+import { bundles } from "../db/game-schema";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
+import { getItemDefinitionsByTitle } from "../lib/item-definition-cache";
 
 export const bundleAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -69,19 +70,13 @@ function normalizeItems(value: unknown): { items: NormalizedBundleItem[]; error?
 
 async function validateItemsAgainstDefinitions(
   db: ReturnType<typeof createDb>,
+  kv: KVNamespace | undefined,
   titleId: string,
   items: NormalizedBundleItem[],
 ): Promise<string | null> {
-  const itemIds = items.map((it) => it.itemId);
-  const defs = await db
-    .select({
-      itemId: itemDefinitions.itemId,
-      maxStack: itemDefinitions.maxStack,
-      titleId: itemDefinitions.titleId,
-    })
-    .from(itemDefinitions)
-    .where(and(eq(itemDefinitions.titleId, titleId), inArray(itemDefinitions.itemId, itemIds)))
-    .all();
+  const itemIds = new Set(items.map((it) => it.itemId));
+  // Read via title-scoped cache (hot path friendly) and filter in memory.
+  const defs = (await getItemDefinitionsByTitle(db, kv, titleId)).filter((d) => itemIds.has(d.itemId));
 
   const defMap = new Map(defs.map((d) => [d.itemId, d]));
 
@@ -178,7 +173,7 @@ bundleAdminApi.post("/:titleId", requirePermission("contents", "create"), async 
     return c.json({ error: `Bundle key "${bundleKey}" already exists in this title.` }, 400);
   }
 
-  const itemError = await validateItemsAgainstDefinitions(db, titleId, normalized.items);
+  const itemError = await validateItemsAgainstDefinitions(db, c.env.CACHE, titleId, normalized.items);
   if (itemError) return c.json({ error: itemError }, 400);
 
   const id = `bundle_${Math.random().toString(36).substring(2, 10)}`;
@@ -219,7 +214,7 @@ bundleAdminApi.put("/:id", requirePermission("contents", "update"), async (c) =>
   if (body.items !== undefined) {
     const normalized = normalizeItems(body.items);
     if (normalized.error) return c.json({ error: normalized.error }, 400);
-    const itemError = await validateItemsAgainstDefinitions(db, target.titleId, normalized.items);
+    const itemError = await validateItemsAgainstDefinitions(db, c.env.CACHE, target.titleId, normalized.items);
     if (itemError) return c.json({ error: itemError }, 400);
     items = normalized.items;
   } else {

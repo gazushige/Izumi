@@ -8,10 +8,10 @@ import {
   gachaDrawLogs,
   gachaPityCounters,
   inventories,
-  itemDefinitions,
   players,
 } from "../db/game-schema";
 import { applyCurrencyTransaction } from "./economy";
+import { getItemDefinitionsByTitle } from "../lib/item-definition-cache";
 
 type DB = ReturnType<typeof createDb>;
 
@@ -383,7 +383,7 @@ export async function replayLotteryDraw(db: DB, drawId: string): Promise<ReplayL
   };
 }
 
-export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<DrawLotteryResult> {
+export async function drawLottery(db: DB, input: DrawLotteryInput, kv?: KVNamespace): Promise<DrawLotteryResult> {
   if (!input.idempotencyKey || input.idempotencyKey.trim().length < 8) {
     throw new Error("idempotencyKey is required (min 8 chars)");
   }
@@ -430,8 +430,8 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
   const bundleItems = parseJson<BundleItem[]>(bundle.items, []).filter((it) => it && typeof it.itemId === "string");
   if (bundleItems.length === 0) throw new Error("bundle has no items");
 
-  // Preload item definitions for prize items
-  const defs = await db.select().from(itemDefinitions).where(eq(itemDefinitions.titleId, input.titleId)).all();
+  // Preload item definitions for prize items (KV cache-aside per title; falls back to D1)
+  const defs = await getItemDefinitionsByTitle(db, kv, input.titleId);
   const defByItemId = new Map(defs.map((d) => [d.itemId, d]));
 
   // Validate all bundle items exist

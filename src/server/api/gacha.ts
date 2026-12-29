@@ -28,14 +28,18 @@ gachaApi.post("/draw_lottery", playerAuth, async (c) => {
   const db = createDb(c.env.DB);
 
   try {
-    const result = await drawLottery(db, {
-      userId: auth.sub,
-      playerId: auth.playerId,
-      titleId: auth.titleId,
-      gachaKey: parsed.data.gachaKey,
-      pullCount: parsed.data.pullCount,
-      idempotencyKey: parsed.data.idempotencyKey,
-    });
+    const result = await drawLottery(
+      db,
+      {
+        userId: auth.sub,
+        playerId: auth.playerId,
+        titleId: auth.titleId,
+        gachaKey: parsed.data.gachaKey,
+        pullCount: parsed.data.pullCount,
+        idempotencyKey: parsed.data.idempotencyKey,
+      },
+      c.env.CACHE,
+    );
 
     return ok(c, {
       idempotentReplay: result.idempotentReplay,

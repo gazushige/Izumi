@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { createDb } from "../db";
 import type { Env } from "../auth";
 import { itemDefinitions, levelTables, dagGraphs } from "../db/game-schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
+import { getItemDefinitionsByTitle, invalidateItemDefinitionsCache } from "../lib/item-definition-cache";
 
 export const masterAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -15,11 +16,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
 
-  const rows = await db
-    .select()
-    .from(itemDefinitions)
-    .where(eq(itemDefinitions.titleId, titleId))
-    .all();
+  let rows = await getItemDefinitionsByTitle(db, c.env.CACHE, titleId);
 
   // 初期データが一件も無い場合はデフォルトのモックデータを挿入する
   if (rows.length === 0) {
@@ -62,14 +59,13 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
     for (const d of defaults) {
       await db.insert(itemDefinitions).values(d).run();
     }
+    // Defaults were inserted directly; invalidate so the next read repopulates cache.
+    await invalidateItemDefinitionsCache(c.env.CACHE, titleId);
+    rows = await getItemDefinitionsByTitle(db, c.env.CACHE, titleId);
   }
 
-  const items = await db
-    .select()
-    .from(itemDefinitions)
-    .where(eq(itemDefinitions.titleId, titleId))
-    .orderBy(desc(itemDefinitions.updatedAt))
-    .all();
+  // Preserve existing response ordering (updatedAt desc).
+  const items = [...rows].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 
   const formatted = items.map((i) => ({
     id: i.id,
@@ -164,6 +160,8 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
     version: 1,
   }).run();
 
+  await invalidateItemDefinitionsCache(c.env.CACHE, titleId);
+
   return c.json({ success: true, id: newId });
 });
 
@@ -207,6 +205,8 @@ masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async 
     updatedAt: Date.now(),
   }).where(eq(itemDefinitions.id, id)).run();
 
+  await invalidateItemDefinitionsCache(c.env.CACHE, target.titleId);
+
   return c.json({ success: true });
 });
 
@@ -215,10 +215,15 @@ masterAdminApi.delete("/items/:id", requirePermission("contents", "delete"), asy
   const id = c.req.param("id");
   const db = createDb(c.env.DB);
 
-  const target = await db.select({ id: itemDefinitions.id }).from(itemDefinitions).where(eq(itemDefinitions.id, id)).get();
+  const target = await db
+    .select({ id: itemDefinitions.id, titleId: itemDefinitions.titleId })
+    .from(itemDefinitions)
+    .where(eq(itemDefinitions.id, id))
+    .get();
   if (!target) return c.json({ error: "Item definition not found" }, 404);
 
   await db.delete(itemDefinitions).where(eq(itemDefinitions.id, id)).run();
+  await invalidateItemDefinitionsCache(c.env.CACHE, target.titleId);
   return c.json({ success: true });
 });
 
