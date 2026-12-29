@@ -380,6 +380,9 @@ export const bundles = sqliteTable(
   ]
 );
 
+export const GACHA_PITY_TYPES = ["hard", "rate_up"] as const;
+export type GachaPityType = (typeof GACHA_PITY_TYPES)[number];
+
 export const gachaDefinitions = sqliteTable(
   "gacha_definitions",
   {
@@ -397,6 +400,12 @@ export const gachaDefinitions = sqliteTable(
     singleCost: integer("single_cost").notNull().default(0),
     // JSON: Array<{ count: number; cost: number }>
     multiCosts: text("multi_costs").default("[]").notNull(),
+    // Pity (天井). null = pity disabled.
+    // pityType: "hard" (guaranteed at threshold) | "rate_up" (weight multiplier at/after threshold until hit)
+    pityType: text("pity_type"),
+    pityThreshold: integer("pity_threshold"), // number of pulls to trigger pity (>=1)
+    pityItemId: text("pity_item_id"), // target itemId (must exist in bundle)
+    pityRateMultiplier: integer("pity_rate_multiplier"), // for rate_up: weight multiplier (>=2)
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
@@ -442,6 +451,30 @@ export const gachaDrawLogs = sqliteTable(
     uniqueIndex("gacha_draw_idempotency_idx").on(table.userId, table.titleId, table.idempotencyKey),
     index("gacha_draw_player_idx").on(table.playerId),
     index("gacha_draw_gacha_idx").on(table.gachaId),
+  ]
+);
+
+/**
+ * Per-player pity counter (天井). Scope: (playerId, gachaId).
+ * pullCount = number of pulls since last pity reset for this gacha.
+ * Updated atomically with draw transaction; reset rule depends on gacha pityType.
+ */
+export const gachaPityCounters = sqliteTable(
+  "gacha_pity_counters",
+  {
+    id: text("id").primaryKey(),
+    playerId: text("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    gachaId: text("gacha_id")
+      .notNull()
+      .references(() => gachaDefinitions.id, { onDelete: "cascade" }),
+    pullCount: integer("pull_count").notNull().default(0),
+    updatedAt: updatedAtCol(),
+  },
+  (table) => [
+    uniqueIndex("gacha_pity_player_gacha_idx").on(table.playerId, table.gachaId),
+    index("gacha_pity_gacha_idx").on(table.gachaId),
   ]
 );
 export const inventories = sqliteTable(
@@ -1270,12 +1303,18 @@ export const gachaDefinitionsRelations = relations(gachaDefinitions, ({ one, man
   title: one(gameTitles, { fields: [gachaDefinitions.titleId], references: [gameTitles.id] }),
   bundle: one(bundles, { fields: [gachaDefinitions.bundleId], references: [bundles.id] }),
   draws: many(gachaDrawLogs),
+  pityCounters: many(gachaPityCounters),
 }));
 
 export const gachaDrawLogsRelations = relations(gachaDrawLogs, ({ one }) => ({
   user: one(user, { fields: [gachaDrawLogs.userId], references: [user.id] }),
   player: one(players, { fields: [gachaDrawLogs.playerId], references: [players.id] }),
   gacha: one(gachaDefinitions, { fields: [gachaDrawLogs.gachaId], references: [gachaDefinitions.id] }),
+}));
+
+export const gachaPityCountersRelations = relations(gachaPityCounters, ({ one }) => ({
+  player: one(players, { fields: [gachaPityCounters.playerId], references: [players.id] }),
+  gacha: one(gachaDefinitions, { fields: [gachaPityCounters.gachaId], references: [gachaDefinitions.id] }),
 }));
 
 export const inventoriesRelations = relations(inventories, ({ one }) => ({

@@ -1,12 +1,12 @@
-import { and, eq, sql } from "drizzle-orm";
+﻿import { and, eq, sql } from "drizzle-orm";
 import { createDb } from "../db";
 import {
   accountCurrencyBalances,
-  accountCurrencyTransactions,
   bundles,
   currencyDefinitions,
   gachaDefinitions,
   gachaDrawLogs,
+  gachaPityCounters,
   inventories,
   itemDefinitions,
   players,
@@ -14,6 +14,14 @@ import {
 import { applyCurrencyTransaction } from "./economy";
 
 type DB = ReturnType<typeof createDb>;
+
+export type PityType = "hard" | "rate_up";
+export type PityConfig = {
+  type: PityType;
+  threshold: number;
+  itemId: string;
+  rateMultiplier: number | null; // required for rate_up (>=2)
+};
 
 export type DrawLotteryInput = {
   userId: string;
@@ -29,6 +37,9 @@ export type DrawnPrize = {
   itemId: string;
   quantity: number;
   itemInstanceId: string;
+  pityForced?: boolean;
+  pityRateUpApplied?: boolean;
+  pityCounter?: number; // counter value AFTER increment for this pull (before reset)
 };
 
 export type DrawLotteryResult = {
@@ -40,6 +51,31 @@ export type DrawLotteryResult = {
   costAmount: number;
   prizes: DrawnPrize[];
   balance: { paidBalance: number; freeBalance: number };
+  pity: {
+    type: PityType;
+    threshold: number;
+    itemId: string;
+    rateMultiplier: number | null;
+    counterBefore: number;
+    counterAfter: number;
+    triggeredPullIndexes: number[];
+  } | null;
+};
+
+export type ReplayLotteryResult = {
+  drawId: string;
+  gachaKey: string;
+  pullCount: number;
+  currencyCode: string;
+  costAmount: number;
+  rngSeed: string;
+  resultHash: string;
+  hashValid: boolean;
+  recomputed: boolean;
+  matchesSnapshot: boolean | null;
+  prizes: DrawnPrize[];
+  recomputedPrizes: Array<Pick<DrawnPrize, "pullIndex" | "itemId" | "quantity" | "pityForced" | "pityRateUpApplied" | "pityCounter">> | null;
+  snapshot: Record<string, unknown>;
 };
 
 function nowMs() { return Date.now(); }
@@ -74,7 +110,7 @@ export function seedFromCrypto(): { seedHex: string; seedNum: number } {
   return { seedHex: seedNum.toString(16).padStart(8, "0"), seedNum };
 }
 
-type BundleItem = { itemId: string; quantity: number; weight: number };
+export type BundleItem = { itemId: string; quantity: number; weight: number };
 
 export function pickWeighted(items: BundleItem[], rnd: () => number): BundleItem {
   const total = items.reduce((s, it) => s + (Number(it.weight) > 0 ? Number(it.weight) : 0), 0);
@@ -88,6 +124,12 @@ export function pickWeighted(items: BundleItem[], rnd: () => number): BundleItem
   return items[items.length - 1];
 }
 
+export function seedNumFromHex(seedHex: string): number {
+  const n = Number.parseInt(seedHex, 16);
+  if (!Number.isFinite(n) || Number.isNaN(n)) throw new Error("invalid rngSeed");
+  return n >>> 0;
+}
+
 export function resolveCost(gacha: typeof gachaDefinitions.$inferSelect, pullCount: number): number {
   if (!Number.isInteger(pullCount) || pullCount < 1) throw new Error("invalid pullCount");
   if (pullCount === 1) return gacha.singleCost;
@@ -95,6 +137,116 @@ export function resolveCost(gacha: typeof gachaDefinitions.$inferSelect, pullCou
   const opt = options.find((o) => Number(o.count) === pullCount);
   if (!opt) throw new Error("unsupported pullCount for this gacha");
   return Number(opt.cost);
+}
+
+export function normalizePityConfig(gacha: typeof gachaDefinitions.$inferSelect): PityConfig | null {
+  const type = gacha.pityType as PityType | null | undefined;
+  if (type == null || type === ("" as any)) return null;
+  if (type !== "hard" && type !== "rate_up") throw new Error("invalid pityType");
+  const threshold = Number(gacha.pityThreshold);
+  if (!Number.isInteger(threshold) || threshold < 1) throw new Error("invalid pityThreshold");
+  const itemId = String(gacha.pityItemId ?? "").trim();
+  if (!itemId) throw new Error("pityItemId is required when pity is enabled");
+  const rateMultiplier = gacha.pityRateMultiplier == null ? null : Number(gacha.pityRateMultiplier);
+  if (type === "rate_up") {
+    if (!Number.isInteger(rateMultiplier) || (rateMultiplier as number) < 2) {
+      throw new Error("pityRateMultiplier must be an integer >= 2 for rate_up pity");
+    }
+  }
+  return { type, threshold, itemId, rateMultiplier: type === "rate_up" ? (rateMultiplier as number) : null };
+}
+
+function applyRateUp(items: BundleItem[], pityItemId: string, multiplier: number): BundleItem[] {
+  let found = false;
+  const out = items.map((it) => {
+    if (it.itemId === pityItemId) {
+      found = true;
+      return { ...it, weight: Number(it.weight) * multiplier };
+    }
+    return it;
+  });
+  if (!found) throw new Error(`pity item not found in bundle: ${pityItemId}`);
+  return out;
+}
+
+export type PityPull = Pick<DrawnPrize, "pullIndex" | "itemId" | "quantity" | "pityForced" | "pityRateUpApplied" | "pityCounter">;
+
+/** Deterministic draw selection (itemId/quantity per pull) from seed + bundle items. */
+export function computeDrawSelections(seedHex: string, pullCount: number, items: BundleItem[]): Array<Pick<DrawnPrize, "pullIndex" | "itemId" | "quantity">> {
+  if (!Number.isInteger(pullCount) || pullCount < 1) throw new Error("invalid pullCount");
+  const rnd = mulberry32(seedNumFromHex(seedHex));
+  const out: Array<Pick<DrawnPrize, "pullIndex" | "itemId" | "quantity">> = [];
+  for (let i = 0; i < pullCount; i++) {
+    const picked = pickWeighted(items, rnd);
+    out.push({ pullIndex: i, itemId: picked.itemId, quantity: picked.quantity });
+  }
+  return out;
+}
+
+/**
+ * Deterministic draw with pity.
+ * - hard: when counter (after increment) >= threshold, force pity item and reset counter to 0.
+ *         natural hit before threshold does NOT reset.
+ * - rate_up: when counter (after increment) >= threshold, multiply target weight by rateMultiplier.
+ *            if target item is drawn (natural or boosted), reset counter to 0; otherwise keep incremented counter.
+ */
+export function computeDrawSelectionsWithPity(args: {
+  seedHex: string;
+  pullCount: number;
+  items: BundleItem[];
+  pity: PityConfig | null;
+  counterBefore: number;
+}): { pulls: PityPull[]; counterAfter: number; triggeredPullIndexes: number[] } {
+  const { seedHex, pullCount, items, pity } = args;
+  if (!Number.isInteger(pullCount) || pullCount < 1) throw new Error("invalid pullCount");
+  if (!Number.isInteger(args.counterBefore) || args.counterBefore < 0) throw new Error("invalid pity counter");
+  const rnd = mulberry32(seedNumFromHex(seedHex));
+  let counter = args.counterBefore;
+  const pulls: PityPull[] = [];
+  const triggeredPullIndexes: number[] = [];
+
+  const pityBundleItem = pity ? items.find((it) => it.itemId === pity.itemId) ?? null : null;
+  if (pity && !pityBundleItem) throw new Error(`pity item not found in bundle: ${pity.itemId}`);
+
+  for (let i = 0; i < pullCount; i++) {
+    counter += 1;
+    const counterAfterIncrement = counter;
+    let picked: BundleItem;
+    let pityForced = false;
+    let pityRateUpApplied = false;
+
+    if (pity && pity.type === "hard" && counter >= pity.threshold) {
+      picked = pityBundleItem!;
+      pityForced = true;
+      triggeredPullIndexes.push(i);
+      counter = 0;
+    } else if (pity && pity.type === "rate_up") {
+      const boosted = counter >= pity.threshold;
+      if (boosted) {
+        pityRateUpApplied = true;
+        triggeredPullIndexes.push(i);
+      }
+      const pool = boosted ? applyRateUp(items, pity.itemId, pity.rateMultiplier ?? 2) : items;
+      picked = pickWeighted(pool, rnd);
+      if (picked.itemId === pity.itemId) {
+        counter = 0;
+      }
+    } else {
+      picked = pickWeighted(items, rnd);
+      // hard pity: natural hit before threshold does NOT reset
+    }
+
+    pulls.push({
+      pullIndex: i,
+      itemId: picked.itemId,
+      quantity: picked.quantity,
+      pityForced,
+      pityRateUpApplied,
+      pityCounter: counterAfterIncrement,
+    });
+  }
+
+  return { pulls, counterAfter: counter, triggeredPullIndexes };
 }
 
 async function getExistingDraw(db: DB, userId: string, titleId: string, idempotencyKey: string) {
@@ -124,6 +276,113 @@ async function runTransaction<T>(db: DB, fn: (tx: DB) => Promise<T>): Promise<T>
   }
 }
 
+function emptyPityResult(config: PityConfig | null, counterBefore: number, counterAfter: number, triggeredPullIndexes: number[] = []) {
+  if (!config) return null;
+  return {
+    type: config.type,
+    threshold: config.threshold,
+    itemId: config.itemId,
+    rateMultiplier: config.rateMultiplier,
+    counterBefore,
+    counterAfter,
+    triggeredPullIndexes,
+  };
+}
+
+function normalizeStoredPity(snapshot: any): DrawLotteryResult["pity"] {
+  const p = snapshot?.pity;
+  if (!p || typeof p !== "object") return null;
+  if (p.type !== "hard" && p.type !== "rate_up") return null;
+  return {
+    type: p.type,
+    threshold: Number(p.threshold),
+    itemId: String(p.itemId ?? ""),
+    rateMultiplier: p.rateMultiplier == null ? null : Number(p.rateMultiplier),
+    counterBefore: Number(p.counterBefore ?? 0),
+    counterAfter: Number(p.counterAfter ?? 0),
+    triggeredPullIndexes: Array.isArray(p.triggeredPullIndexes) ? p.triggeredPullIndexes.map((n: any) => Number(n)) : [],
+  };
+}
+
+export async function replayLotteryDraw(db: DB, drawId: string): Promise<ReplayLotteryResult> {
+  const row = await db.select().from(gachaDrawLogs).where(eq(gachaDrawLogs.id, drawId)).get();
+  if (!row) throw new Error("gacha draw log not found");
+
+  const snapshot = parseJson<Record<string, unknown>>(row.resultJson, {});
+  const expectedHash = await sha256Hex(row.resultJson);
+  const hashValid = expectedHash === row.resultHash;
+
+  const prizes = Array.isArray((snapshot as any).prizes) ? ((snapshot as any).prizes as DrawnPrize[]) : [];
+  const bundleItems = Array.isArray((snapshot as any).bundleItems)
+    ? ((snapshot as any).bundleItems as BundleItem[]).map((it) => ({
+        itemId: String((it as any).itemId),
+        quantity: Number((it as any).quantity),
+        weight: Number((it as any).weight),
+      }))
+    : null;
+
+  let recomputed: Array<Pick<DrawnPrize, "pullIndex" | "itemId" | "quantity" | "pityForced" | "pityRateUpApplied" | "pityCounter">> | null = null;
+  let matchesSnapshot: boolean | null = null;
+
+  if (bundleItems && bundleItems.length > 0) {
+    const pitySnap = (snapshot as any).pity;
+    const pityConfig: PityConfig | null = pitySnap && (pitySnap.type === "hard" || pitySnap.type === "rate_up")
+      ? {
+          type: pitySnap.type,
+          threshold: Number(pitySnap.threshold),
+          itemId: String(pitySnap.itemId),
+          rateMultiplier: pitySnap.rateMultiplier == null ? null : Number(pitySnap.rateMultiplier),
+        }
+      : null;
+    const counterBefore = Number(pitySnap?.counterBefore ?? 0);
+
+    const sim = computeDrawSelectionsWithPity({
+      seedHex: row.rngSeed,
+      pullCount: row.pullCount,
+      items: bundleItems,
+      pity: pityConfig,
+      counterBefore,
+    });
+    recomputed = sim.pulls;
+    const normalize = (xs: Array<any>) => xs.map((p) => ({
+      pullIndex: p.pullIndex,
+      itemId: p.itemId,
+      quantity: p.quantity,
+      pityForced: !!p.pityForced,
+      pityRateUpApplied: !!p.pityRateUpApplied,
+      pityCounter: Number(p.pityCounter ?? 0),
+    }));
+    // For legacy snapshots without pity fields, compare only core fields.
+    const hasPityInSnapshot = prizes.some((p: any) => p.pityForced !== undefined || p.pityCounter !== undefined) || !!pitySnap;
+    if (hasPityInSnapshot) {
+      matchesSnapshot = JSON.stringify(normalize(recomputed)) === JSON.stringify(normalize(prizes));
+      // also verify counterAfter if present
+      if (matchesSnapshot && pitySnap && typeof pitySnap.counterAfter === "number") {
+        matchesSnapshot = matchesSnapshot && (sim.counterAfter === Number(pitySnap.counterAfter));
+      }
+    } else {
+      const normalizeCore = (xs: Array<any>) => xs.map((p) => ({ pullIndex: p.pullIndex, itemId: p.itemId, quantity: p.quantity }));
+      matchesSnapshot = JSON.stringify(normalizeCore(recomputed)) === JSON.stringify(normalizeCore(prizes));
+    }
+  }
+
+  return {
+    drawId: row.id,
+    gachaKey: row.gachaKeySnapshot,
+    pullCount: row.pullCount,
+    currencyCode: row.currencyCode,
+    costAmount: row.costAmount,
+    rngSeed: row.rngSeed,
+    resultHash: row.resultHash,
+    hashValid,
+    recomputed: recomputed !== null,
+    matchesSnapshot,
+    prizes,
+    recomputedPrizes: recomputed,
+    snapshot,
+  };
+}
+
 export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<DrawLotteryResult> {
   if (!input.idempotencyKey || input.idempotencyKey.trim().length < 8) {
     throw new Error("idempotencyKey is required (min 8 chars)");
@@ -133,8 +392,6 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
   // Fast path: idempotent replay
   const existing = await getExistingDraw(db, input.userId, input.titleId, idempotencyKey);
   if (existing) {
-    const prizes = parseJson<DrawnPrize[]>(existing.resultJson ? JSON.parse(existing.resultJson)?.prizes ? undefined : undefined : undefined, []);
-    // resultJson stores full snapshot object; parse properly
     const snap = parseJson<any>(existing.resultJson, null);
     const bal = await db.select().from(accountCurrencyBalances)
       .where(and(eq(accountCurrencyBalances.userId, input.userId), eq(accountCurrencyBalances.titleId, input.titleId), eq(accountCurrencyBalances.currencyCode, existing.currencyCode)))
@@ -148,6 +405,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
       costAmount: existing.costAmount,
       prizes: (snap?.prizes as DrawnPrize[]) ?? [],
       balance: { paidBalance: bal?.paidBalance ?? 0, freeBalance: bal?.freeBalance ?? 0 },
+      pity: normalizeStoredPity(snap),
     };
   }
 
@@ -165,13 +423,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
 
   const pullCount = Number(input.pullCount);
   const costAmount = resolveCost(gacha, pullCount);
-
-  // For now: gacha uses free gems only.
-  // Enforce by requiring free_only currency policy at runtime? We enforce "no paid spend" by using free_only policy.
-  // Also validate currency exists; consume will check policy.
-  // We explicitly block paid-pool spending for gacha by checking policy before consume.
-  // (Policy enforcement happens in economy service; here we additionally require free_only for gacha.)
-  // NOTE: This is a product rule ("当面はガチャは無償ジェムのみ").
+  const pityConfig = normalizePityConfig(gacha);
 
   const bundle = await db.select().from(bundles).where(eq(bundles.id, gacha.bundleId)).get();
   if (!bundle || bundle.titleId !== input.titleId) throw new Error("bundle not found");
@@ -188,20 +440,19 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
     if (!Number.isInteger(bi.quantity) || bi.quantity < 1) throw new Error(`invalid bundle quantity for ${bi.itemId}`);
     if (!Number.isInteger(bi.weight) || bi.weight < 1) throw new Error(`invalid bundle weight for ${bi.itemId}`);
   }
-
-  // Server-authoritative draw
-  const { seedHex, seedNum } = seedFromCrypto();
-  const rnd = mulberry32(seedNum);
-  const prizes: DrawnPrize[] = [];
-  for (let i = 0; i < pullCount; i++) {
-    const picked = pickWeighted(bundleItems, rnd);
-    const def = defByItemId.get(picked.itemId)!;
-    const isStackable = (def.maxStack ?? 99) !== 1; // heuristic; stackable when maxStack != 1
-    const itemInstanceId = isStackable ? `${input.playerId}:${picked.itemId}` : newId("ii");
-    prizes.push({ pullIndex: i, itemId: picked.itemId, quantity: picked.quantity, itemInstanceId });
+  if (pityConfig) {
+    const target = bundleItems.find((it) => it.itemId === pityConfig.itemId);
+    if (!target) throw new Error(`pity item not found in bundle: ${pityConfig.itemId}`);
+    if (!defByItemId.has(pityConfig.itemId)) throw new Error(`pity item definition not found: ${pityConfig.itemId}`);
   }
 
-  // Execute in transaction for atomicity. If idempotency conflict happens, return existing.
+  // Server-authoritative draw (deterministic given seed + snapshot state)
+  const { seedHex, seedNum } = seedFromCrypto();
+  void seedNum; // kept for clarity; selections use seedHex
+  // We compute selections later inside tx once we know counterBefore (for pity).
+  // But RNG seed must be captured now (before tx) for snapshot determinism.
+  const rngSeed = seedHex;
+
   try {
     const result = await runTransaction(db, async (tx) => {
       // Re-check idempotency inside transaction
@@ -210,8 +461,25 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         .get();
       if (existingInTx) {
         const snap = parseJson<any>(existingInTx.resultJson, null);
-        return { replay: true as const, row: existingInTx, prizes: (snap?.prizes as DrawnPrize[]) ?? [] };
+        return { replay: true as const, row: existingInTx, prizes: (snap?.prizes as DrawnPrize[]) ?? [], pity: normalizeStoredPity(snap) };
       }
+
+      // Lock/read pity counter (player x gacha). Create lazily.
+      let counterBefore = 0;
+      if (pityConfig) {
+        const counterRow = await tx.select().from(gachaPityCounters)
+          .where(and(eq(gachaPityCounters.playerId, input.playerId), eq(gachaPityCounters.gachaId, gacha.id)))
+          .get();
+        counterBefore = counterRow?.pullCount ?? 0;
+      }
+
+      const sim = computeDrawSelectionsWithPity({
+        seedHex: rngSeed,
+        pullCount,
+        items: bundleItems,
+        pity: pityConfig,
+        counterBefore,
+      });
 
       // Enforce "free gems only for now" for gacha draws.
       const currency = await tx.select().from(currencyDefinitions)
@@ -238,9 +506,22 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
       });
 
       // Grant prizes
-      for (const prize of prizes) {
-        const def = defByItemId.get(prize.itemId)!;
-        const isStackable = (def.maxStack ?? 99) !== 1;
+      const prizes: DrawnPrize[] = [];
+      for (const pull of sim.pulls) {
+        const def = defByItemId.get(pull.itemId)!;
+        const isStackable = (def.maxStack ?? 99) !== 1; // heuristic; stackable when maxStack != 1
+        const itemInstanceId = isStackable ? `${input.playerId}:${pull.itemId}` : newId("ii");
+        const prize: DrawnPrize = {
+          pullIndex: pull.pullIndex,
+          itemId: pull.itemId,
+          quantity: pull.quantity,
+          itemInstanceId,
+          pityForced: !!pull.pityForced,
+          pityRateUpApplied: !!pull.pityRateUpApplied,
+          pityCounter: pull.pityCounter,
+        };
+        prizes.push(prize);
+
         if (isStackable) {
           await tx.insert(inventories).values({
             id: newId("inv"),
@@ -274,7 +555,23 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         }
       }
 
+      // Persist pity counter after successful draw.
+      if (pityConfig) {
+        const now = nowMs();
+        await tx.insert(gachaPityCounters).values({
+          id: newId("gpity"),
+          playerId: input.playerId,
+          gachaId: gacha.id,
+          pullCount: sim.counterAfter,
+          updatedAt: now,
+        }).onConflictDoUpdate({
+          target: [gachaPityCounters.playerId, gachaPityCounters.gachaId],
+          set: { pullCount: sim.counterAfter, updatedAt: now },
+        } as any);
+      }
+
       const drawId = newId("gdraw");
+      const pityResult = emptyPityResult(pityConfig, counterBefore, sim.counterAfter, sim.triggeredPullIndexes);
       const snapshot = {
         id: drawId,
         titleId: input.titleId,
@@ -287,8 +584,12 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         costAmount,
         currencyTransactionId: consume.transaction.id,
         idempotencyKey,
-        rngSeed: seedHex,
+        rngSeed,
+        algorithm: "mulberry32",
+        // Snapshot of bundle items used for this draw so auditors can recompute from seed.
+        bundleItems: bundleItems.map((it) => ({ itemId: it.itemId, quantity: it.quantity, weight: it.weight })),
         prizes,
+        pity: pityResult,
         createdAt: nowMs(),
       };
       const resultJson = JSON.stringify(snapshot);
@@ -306,7 +607,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         costAmount,
         currencyTransactionId: consume.transaction.id,
         idempotencyKey,
-        rngSeed: seedHex,
+        rngSeed,
         resultJson,
         resultHash,
         createdAt: snapshot.createdAt,
@@ -317,6 +618,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         row: { ...snapshot, resultHash },
         prizes,
         balance: consume.balance,
+        pity: pityResult,
       };
     });
 
@@ -333,6 +635,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
         costAmount: (result.row as any).costAmount,
         prizes: result.prizes,
         balance: { paidBalance: bal?.paidBalance ?? 0, freeBalance: bal?.freeBalance ?? 0 },
+        pity: result.pity,
       };
     }
 
@@ -345,6 +648,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
       costAmount,
       prizes: result.prizes,
       balance: { paidBalance: result.balance.paidBalance, freeBalance: result.balance.freeBalance },
+      pity: result.pity,
     };
   } catch (e: any) {
     // Unique conflict on idempotency key -> return existing result (idempotent replay)
@@ -365,9 +669,11 @@ export async function drawLottery(db: DB, input: DrawLotteryInput): Promise<Draw
           costAmount: existingAfter.costAmount,
           prizes: (snap?.prizes as DrawnPrize[]) ?? [],
           balance: { paidBalance: bal?.paidBalance ?? 0, freeBalance: bal?.freeBalance ?? 0 },
+          pity: normalizeStoredPity(snap),
         };
       }
     }
     throw e;
   }
 }
+

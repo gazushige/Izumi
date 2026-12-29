@@ -162,6 +162,13 @@
       "when": 1798353381719,
       "tag": "0022_sad_arclight",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798504245373,
+      "tag": "0023_gacha_pity",
+      "breakpoints": true
     }
   ]
 }

@@ -46,6 +46,7 @@ gachaApi.post("/draw_lottery", playerAuth, async (c) => {
       costAmount: result.costAmount,
       prizes: result.prizes,
       balance: result.balance,
+      pity: result.pity,
     });
   } catch (e: any) {
     const msg = String(e?.message ?? "draw failed");

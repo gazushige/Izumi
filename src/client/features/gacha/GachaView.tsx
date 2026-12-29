@@ -2,8 +2,8 @@
 import type { Dict } from "../../types";
 
 type GachaPullOption = { count: number; cost: number };
-type Gacha = { id: string; titleId: string; gachaKey: string; name: string; description: string; bundleId: string; currencyCode: string; singleCost: number; multiCosts: GachaPullOption[]; isActive: boolean };
-type Bundle = { id: string; bundleKey: string; name: string };
+type Gacha = { id: string; titleId: string; gachaKey: string; name: string; description: string; bundleId: string; currencyCode: string; singleCost: number; multiCosts: GachaPullOption[]; pityType: "hard" | "rate_up" | null; pityThreshold: number | null; pityItemId: string | null; pityRateMultiplier: number | null; isActive: boolean };
+type Bundle = { id: string; bundleKey: string; name: string; items?: Array<{ itemId: string; quantity: number; weight: number }> };
 type Currency = { currencyCode: string; name: string; isActive: boolean; balancePolicy: string };
 
 type Props = { dict: Dict; titleId: string; titleName: string };
@@ -16,7 +16,7 @@ export function GachaView({ titleId, titleName }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [editing, setEditing] = useState<Gacha | null>(null);
-  const [form, setForm] = useState({ gachaKey: "", name: "", description: "", bundleId: "", currencyCode: "", singleCost: 0, isActive: true });
+  const [form, setForm] = useState({ gachaKey: "", name: "", description: "", bundleId: "", currencyCode: "", singleCost: 0, isActive: true, pityType: "" as "" | "hard" | "rate_up", pityThreshold: 100, pityItemId: "", pityRateMultiplier: 2 });
   const [multiCosts, setMultiCosts] = useState<GachaPullOption[]>([]);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -50,8 +50,8 @@ export function GachaView({ titleId, titleName }: Props) {
     return gachas.filter((g) => [g.id, g.gachaKey, g.name, g.description, g.bundleId, bundleName(g.bundleId), g.currencyCode].join(" ").toLowerCase().includes(q));
   }, [gachas, searchQuery, bundles]);
 
-  const openAdd = () => { setForm({ gachaKey: "", name: "", description: "", bundleId: bundles[0]?.id ?? "", currencyCode: currencies.find(c=>c.isActive)?.currencyCode ?? currencies[0]?.currencyCode ?? "", singleCost: 0, isActive: true }); setMultiCosts([{ count: 10, cost: 0 }]); setFormErrors([]); setEditing(null); setIsAdding(true); };
-  const openEdit = (g: Gacha) => { setForm({ gachaKey: g.gachaKey, name: g.name, description: g.description, bundleId: g.bundleId, currencyCode: g.currencyCode, singleCost: g.singleCost, isActive: g.isActive }); setMultiCosts(g.multiCosts.map((m) => ({ ...m }))); setFormErrors([]); setEditing(g); setIsAdding(false); };
+  const openAdd = () => { setForm({ gachaKey: "", name: "", description: "", bundleId: bundles[0]?.id ?? "", currencyCode: currencies.find(c=>c.isActive)?.currencyCode ?? currencies[0]?.currencyCode ?? "", singleCost: 0, isActive: true, pityType: "", pityThreshold: 100, pityItemId: "", pityRateMultiplier: 2 }); setMultiCosts([{ count: 10, cost: 0 }]); setFormErrors([]); setEditing(null); setIsAdding(true); };
+  const openEdit = (g: Gacha) => { setForm({ gachaKey: g.gachaKey, name: g.name, description: g.description, bundleId: g.bundleId, currencyCode: g.currencyCode, singleCost: g.singleCost, isActive: g.isActive, pityType: (g.pityType ?? "") as any, pityThreshold: g.pityThreshold ?? 100, pityItemId: g.pityItemId ?? "", pityRateMultiplier: g.pityRateMultiplier ?? 2 }); setMultiCosts(g.multiCosts.map((m) => ({ ...m }))); setFormErrors([]); setEditing(g); setIsAdding(false); };
   const closeModal = () => { setIsAdding(false); setEditing(null); setFormErrors([]); };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -63,10 +63,15 @@ export function GachaView({ titleId, titleName }: Props) {
     if (!form.currencyCode) errs.push("Currency is required.");
     if (!Number.isInteger(Number(form.singleCost)) || Number(form.singleCost) < 0) errs.push("singleCost must be integer >= 0.");
     multiCosts.forEach((m, i) => { if (!Number.isInteger(m.count) || m.count < 2) errs.push(`multiCosts[${i}] count must be >=2`); if (!Number.isInteger(m.cost) || m.cost < 0) errs.push(`multiCosts[${i}] cost must be >=0`); });
+    if (form.pityType) {
+      if (!Number.isInteger(Number(form.pityThreshold)) || Number(form.pityThreshold) < 1) errs.push("pityThreshold must be integer >= 1.");
+      if (!form.pityItemId.trim()) errs.push("pityItemId is required when pity is enabled.");
+      if (form.pityType === "rate_up" && (!Number.isInteger(Number(form.pityRateMultiplier)) || Number(form.pityRateMultiplier) < 2)) errs.push("pityRateMultiplier must be integer >= 2 for rate_up.");
+    }
     if (errs.length) { setFormErrors(errs); return; }
     setSaving(true);
     try {
-      const payload = { gachaKey: form.gachaKey.trim(), name: form.name.trim(), description: form.description.trim(), bundleId: form.bundleId, currencyCode: form.currencyCode, singleCost: Number(form.singleCost), multiCosts: multiCosts.map(m=>({count:Number(m.count), cost:Number(m.cost)})), isActive: form.isActive };
+      const payload = { gachaKey: form.gachaKey.trim(), name: form.name.trim(), description: form.description.trim(), bundleId: form.bundleId, currencyCode: form.currencyCode, singleCost: Number(form.singleCost), multiCosts: multiCosts.map(m=>({count:Number(m.count), cost:Number(m.cost)})), pityType: form.pityType || null, pityThreshold: form.pityType ? Number(form.pityThreshold) : null, pityItemId: form.pityType ? form.pityItemId.trim() : null, pityRateMultiplier: form.pityType === "rate_up" ? Number(form.pityRateMultiplier) : null, isActive: form.isActive };
       const url = isAdding ? `/api/admin/gacha/${titleId}` : `/api/admin/gacha/${editing!.id}`;
       const method = isAdding ? "POST" : "PUT";
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -106,12 +111,13 @@ export function GachaView({ titleId, titleName }: Props) {
 
       <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200"><div className="relative max-w-xl"><span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">🔍</span><input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search gachas by id, key, name, bundle..." className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition" /></div></div>
 
-      <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider"><th className="py-3 px-4">Gacha</th><th className="py-3 px-4">Bundle (Prize List)</th><th className="py-3 px-4">Single Cost</th><th className="py-3 px-4">Multi / Pull Options</th><th className="py-3 px-4 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 text-sm">{loading ? (<tr><td colSpan={5} className="py-10 text-center text-slate-400 animate-pulse">Loading...</td></tr>) : filtered.length === 0 ? (<tr><td colSpan={5} className="py-12 text-center text-slate-400">No gachas found.</td></tr>) : filtered.map((g) => (
+      <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-left border-collapse"><thead><tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider"><th className="py-3 px-4">Gacha</th><th className="py-3 px-4">Bundle (Prize List)</th><th className="py-3 px-4">Single Cost</th><th className="py-3 px-4">Multi / Pull Options</th><th className="py-3 px-4">Pity (天井)</th><th className="py-3 px-4 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 text-sm">{loading ? (<tr><td colSpan={6} className="py-10 text-center text-slate-400 animate-pulse">Loading...</td></tr>) : filtered.length === 0 ? (<tr><td colSpan={6} className="py-12 text-center text-slate-400">No gachas found.</td></tr>) : filtered.map((g) => (
         <tr key={g.id} className="hover:bg-blue-50/40 transition group">
           <td className="py-3.5 px-4 align-top"><div className="font-bold text-slate-900 text-base group-hover:text-blue-600 transition">{g.name}</div><div className="text-[11px] font-mono text-slate-400 mt-0.5">id: {g.id}</div><div className="text-[11px] font-mono text-slate-500 mt-0.5">key: {g.gachaKey}</div><div className="text-xs text-slate-500 mt-1 max-w-md line-clamp-2">{g.description || <span className="text-slate-300">(no description)</span>}</div>{!g.isActive && <div className="text-[11px] text-rose-600 mt-1 font-semibold">Inactive</div>}</td>
           <td className="py-3.5 px-4 align-top"><div className="text-sm font-medium text-slate-800">{bundleName(g.bundleId)}</div><div className="text-[11px] font-mono text-slate-500 mt-0.5">{bundleKey(g.bundleId) || g.bundleId}</div></td>
           <td className="py-3.5 px-4 align-top"><span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold font-mono">{g.singleCost} {g.currencyCode}</span><div className="text-[11px] text-slate-400 mt-1">per 1 pull</div></td>
           <td className="py-3.5 px-4 align-top">{g.multiCosts.length === 0 ? <span className="text-xs text-slate-300">-</span> : <div className="flex flex-wrap gap-1.5">{g.multiCosts.map((m) => <span key={m.count} className="inline-flex items-center px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 text-[11px] font-semibold font-mono">x{m.count} = {m.cost} {g.currencyCode}</span>)}</div>}<div className="text-[11px] text-slate-400 mt-2 max-w-sm">{pullOptionsLabel(g)}</div></td>
+          <td className="py-3.5 px-4 align-top">{!g.pityType ? <span className="text-xs text-slate-300">-</span> : <div className="text-xs text-slate-700 space-y-1"><div><span className="font-semibold">{g.pityType === "hard" ? "Hard (確定)" : "Rate-up (倍率UP)"}</span></div><div className="text-[11px] text-slate-500">threshold: <span className="font-mono">{g.pityThreshold}</span></div><div className="text-[11px] text-slate-500">item: <span className="font-mono">{g.pityItemId}</span></div>{g.pityType === "rate_up" && <div className="text-[11px] text-slate-500">multiplier: <span className="font-mono">x{g.pityRateMultiplier}</span></div>}</div>}</td>
           <td className="py-3.5 px-4 align-top text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => openEdit(g)} className="px-3 py-1.5 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-xs font-medium transition">Edit</button>{deletingId === g.id ? (<div className="flex items-center gap-1"><button onClick={() => handleDelete(g.id)} className="px-2 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition">Confirm</button><button onClick={() => setDeletingId(null)} className="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs transition">Cancel</button></div>) : (<button onClick={() => setDeletingId(g.id)} className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg text-xs font-medium transition">Delete</button>)}</div></td>
         </tr>
       ))}</tbody></table></div></div>
@@ -144,6 +150,32 @@ export function GachaView({ titleId, titleName }: Props) {
                         <div className="col-span-3 sm:col-span-4 flex justify-end"><button type="button" onClick={() => setMultiCosts((p) => p.filter((_,i)=>i!==idx))} className="px-3 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg text-xs font-medium transition">Remove</button></div>
                       </div>
                     ))}</div>
+                  </div>
+                </div>
+              </div>
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-4 py-3 border-b border-slate-200"><div className="text-sm font-bold text-slate-800">Pity (天井)</div><div className="text-[11px] text-slate-500">Optional. `hard`: guarantee pity item at threshold. `rate_up`: boost pity item's weight at/after threshold until it is drawn.</div></div>
+                <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Pity Type</label>
+                    <select value={form.pityType} onChange={(e) => setForm({ ...form, pityType: e.target.value as any })} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
+                      <option value="">(none)</option>
+                      <option value="hard">hard (確定)</option>
+                      <option value="rate_up">rate_up (倍率UP)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Pity Threshold (pulls)</label>
+                    <input type="number" min={1} step={1} disabled={!form.pityType} value={form.pityThreshold} onChange={(e) => setForm({ ...form, pityThreshold: Number(e.target.value) })} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono disabled:bg-slate-100" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Pity Item ID (bundle item)</label>
+                    <input type="text" disabled={!form.pityType} value={form.pityItemId} onChange={(e) => setForm({ ...form, pityItemId: e.target.value })} placeholder="e.g. sr_ticket" className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono disabled:bg-slate-100" />
+                    <p className="text-[11px] text-slate-500 mt-1">Must match an itemId in the selected bundle.</p>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Rate Multiplier (rate_up only)</label>
+                    <input type="number" min={2} step={1} disabled={form.pityType !== "rate_up"} value={form.pityRateMultiplier} onChange={(e) => setForm({ ...form, pityRateMultiplier: Number(e.target.value) })} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-mono disabled:bg-slate-100" />
                   </div>
                 </div>
               </div>
