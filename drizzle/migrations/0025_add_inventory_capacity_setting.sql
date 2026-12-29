@@ -1,0 +1,1 @@
+ALTER TABLE `game_titles` ADD `max_inventory_slots_per_player` integer DEFAULT 1000 NOT NULL;

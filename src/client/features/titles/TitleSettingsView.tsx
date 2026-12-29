@@ -11,7 +11,7 @@ interface Props {
   title: GameTitle;
   myRole: AccountRole;
   /** 保存。成功なら null、失敗ならエラーメッセージを返す */
-  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number, maxPlayers: number, titleData: Array<{ id: string; key: string; value: string; readPermission: string }>) => Promise<string | null>;
+  onSave: (name: string, environment: string, apiKeys: ApiKeyItem[], dateResetHourUtc: number, maxPlayers: number, maxInventorySlotsPerPlayer: number, titleData: Array<{ id: string; key: string; value: string; readPermission: string }>) => Promise<string | null>;
   onDeleteClick: () => void;
 }
 
@@ -26,6 +26,7 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
   const [env, setEnv] = useState(title.environment);
   const [dateResetHour, setDateResetHour] = useState<number>(title.dateResetHourUtc ?? 0);
   const [maxPlayers, setMaxPlayers] = useState<number>(title.maxPlayers ?? 1);
+  const [maxInventorySlotsPerPlayer, setMaxInventorySlotsPerPlayer] = useState<number>(title.maxInventorySlotsPerPlayer ?? 1000);
   const [titleDataEntries, setTitleDataEntries] = useState(title.titleData ?? []);
 
   // 現在時刻を基準に、選択中の切り替え時刻で計算した「ゲーム内日付」
@@ -40,7 +41,8 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
 
   const handleSave = async () => {
     const safeMaxPlayers = Number.isFinite(maxPlayers) && maxPlayers >= 1 ? Math.floor(maxPlayers) : 1;
-    const error = await onSave(name, env, keys, dateResetHour, safeMaxPlayers, titleDataEntries);
+    const safeMaxInventorySlots = Number.isFinite(maxInventorySlotsPerPlayer) && maxInventorySlotsPerPlayer >= 1 ? Math.floor(maxInventorySlotsPerPlayer) : 1000;
+    const error = await onSave(name, env, keys, dateResetHour, safeMaxPlayers, safeMaxInventorySlots, titleDataEntries);
     alert(error ?? "Title settings updated successfully!");
   };
 
@@ -234,6 +236,21 @@ export function TitleSettingsView({ dict, title, myRole, onSave, onDeleteClick }
               onChange={(e) => setMaxPlayers(Number(e.target.value))}
               className={INPUT}
             />
+          </div>
+
+          <div>
+            <label className={LABEL}>プレイヤーあたりのインベントリ最大スロット数 (システム上限)</label>
+            <p className="text-xs text-slate-500 mb-1.5">インベントリのインスタンス化数（行/スロット数）のシステム上限。プレイヤー個別の上限はこの値を超えられません（個別上限は将来プレイヤーごとに設定可能）。</p>
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              step={1}
+              value={maxInventorySlotsPerPlayer}
+              onChange={(e) => setMaxInventorySlotsPerPlayer(Number(e.target.value))}
+              className={INPUT}
+            />
+            <p className="mt-1 text-[11px] text-slate-500">※ プレイヤー個別の上限は User Data（ReadOnly / Internal）にキーを持たせて管理し、キー欠損時はこのタイトル上限を適用する方針です。</p>
           </div>
 
           <div className="border-t border-slate-200 pt-6">

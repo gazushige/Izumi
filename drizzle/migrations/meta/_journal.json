@@ -176,6 +176,13 @@
       "when": 1798509090924,
       "tag": "0024_lame_vampiro",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798524749370,
+      "tag": "0025_add_inventory_capacity_setting",
+      "breakpoints": true
     }
   ]
 }

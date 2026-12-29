@@ -87,6 +87,7 @@ titlesApi.put("/titles/:id", requirePermission("contents", "update"), async (c) 
     apiKeys?: unknown;
     dateResetHourUtc?: unknown;
     maxPlayers?: unknown;
+    maxInventorySlotsPerPlayer?: unknown;
     titleData?: unknown;
   }>().catch(() => ({}) as {
     name?: string;
@@ -94,6 +95,7 @@ titlesApi.put("/titles/:id", requirePermission("contents", "update"), async (c) 
     apiKeys?: unknown;
     dateResetHourUtc?: unknown;
     maxPlayers?: unknown;
+    maxInventorySlotsPerPlayer?: unknown;
     titleData?: unknown;
   });
   const env = body.environment;
@@ -106,7 +108,7 @@ titlesApi.put("/titles/:id", requirePermission("contents", "update"), async (c) 
   if (!existing) return c.json({ error: "Title not found" }, 404);
 
   // 日時は epoch ms の number で扱う（スキーマが mode: "number" のため）
-  const updateData: { name?: string; environment?: string; apiKeys?: string; dateResetHourUtc?: number; maxPlayers?: number; updatedAt: number } = {
+  const updateData: { name?: string; environment?: string; apiKeys?: string; dateResetHourUtc?: number; maxPlayers?: number; maxInventorySlotsPerPlayer?: number; updatedAt: number } = {
     updatedAt: Date.now(),
   };
   if (body.name !== undefined) updateData.name = body.name.trim();
@@ -131,6 +133,13 @@ titlesApi.put("/titles/:id", requirePermission("contents", "update"), async (c) 
       return c.json({ error: "Invalid maxPlayers. Must be an integer between 1 and 1000." }, 400);
     }
     updateData.maxPlayers = maxPlayers;
+  }
+  if (body.maxInventorySlotsPerPlayer !== undefined) {
+    const v = Number(body.maxInventorySlotsPerPlayer);
+    if (!Number.isInteger(v) || v < 1 || v > 100000) {
+      return c.json({ error: "Invalid maxInventorySlotsPerPlayer. Must be an integer between 1 and 100000." }, 400);
+    }
+    updateData.maxInventorySlotsPerPlayer = v;
   }
 
   await db.update(gameTitles).set(updateData).where(eq(gameTitles.id, titleId)).run();

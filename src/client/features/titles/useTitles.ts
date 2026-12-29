@@ -78,6 +78,7 @@ export function useTitles(userId: string | undefined) {
     apiKeys: ApiKeyItem[],
     dateResetHourUtc: number,
     maxPlayers: number,
+    maxInventorySlotsPerPlayer: number,
     titleData: Array<{ id: string; key: string; value: string; readPermission: string }>
   ) => {
     const res = await request(`/api/admin/titles/${currentTitle.id}`, "PUT", { name, environment, apiKeys, dateResetHourUtc, maxPlayers, titleData });

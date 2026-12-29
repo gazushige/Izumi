@@ -24,6 +24,7 @@ export interface GameTitle {
   apiKeys: ApiKeyItem[];
   dateResetHourUtc: number;
   maxPlayers: number;
+  maxInventorySlotsPerPlayer: number;
   titleData: Array<{ id: string; key: string; value: string; readPermission: string }>;
 }
 

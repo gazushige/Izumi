@@ -563,6 +563,7 @@ export const gameTitles = sqliteTable("game_titles", {
   masterVersion: text("master_version").default("v1.0.0").notNull(),
   apiKeys: text("api_keys").default("[]").notNull(), // JSON: ApiKeyItem[] (id, name, secretKey, role, expiry)
   dateResetHourUtc: integer("date_reset_hour_utc").default(0).notNull(), // ???????? (UTC -23?+23???????0)
+  maxInventorySlotsPerPlayer: integer("max_inventory_slots_per_player").default(1000).notNull(), // ?????1?????????????????????????????????UserData(ReadOnly/Internal)???????????????
   maxPlayers: integer("max_players").default(1).notNull(), // 同一タイトル・同一アカウントで作成可能なプレイヤー数の上限（デフォルト1）
   createdAt: createdAtCol(),
   updatedAt: updatedAtCol(),
