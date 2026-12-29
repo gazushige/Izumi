@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect, useMemo } from "react";
 import type { Dict } from "../../types";
+import { generateKey, KEY_PREFIX } from "../../lib/keys";
 
 type ItemDefinitionRef = {
   id: string;
@@ -185,7 +186,7 @@ export function BundleView({ titleId, titleName }: Props) {
   }, [bundles, searchQuery, tagFilter]);
 
   const openAdd = () => {
-    setForm({ bundleKey: "", name: "", description: "", tags: [], items: [] });
+    setForm({ bundleKey: generateKey(KEY_PREFIX.bundle), name: "", description: "", tags: [], items: [] });
     setTagInput("");
     setFormErrors([]);
     setEditing(null);

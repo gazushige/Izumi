@@ -1,6 +1,7 @@
 // レベルデザイン（Level Design / Level Tables & Params Patterns）管理画面 (DB連携・リアルタイム非同期反映版)
 import { useState, useEffect } from "react";
 import type { Dict } from "../../types";
+import { generateKey, KEY_PREFIX } from "../../lib/keys";
 
 export interface EffectDefinitionDTO {
   id: string;
@@ -313,7 +314,10 @@ export function LevelDesignView({ dict, titleId, titleName, myRole }: { dict: Di
 
           {activeTab === "tables" ? (
             <button
-              onClick={() => setIsAddingTable(true)}
+              onClick={() => {
+                setNewTableKey(generateKey(KEY_PREFIX.levelTable));
+                setIsAddingTable(true);
+              }}
               className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-xl text-sm shadow-sm transition whitespace-nowrap"
             >
               + Add Table
@@ -324,7 +328,7 @@ export function LevelDesignView({ dict, titleId, titleName, myRole }: { dict: Di
                 setEditingPattern({
                   id: `pp_${Date.now()}`,
                   titleId,
-                  patternKey: "",
+                  patternKey: generateKey(KEY_PREFIX.paramsPattern),
                   name: "",
                   description: "",
                   paramDefs: [
@@ -999,7 +1003,7 @@ export function LevelDesignView({ dict, titleId, titleName, myRole }: { dict: Di
           initialData={{
             id: `eff_${Date.now()}`,
             titleId,
-            effectKey: "",
+            effectKey: generateKey(KEY_PREFIX.effect),
             name: "",
             description: "",
             tags: ["passive", "buff"],
@@ -1093,7 +1097,16 @@ function LevelTableEditModal({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-6 flex-1">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Table Key (Unique)</label>
+              <input
+                type="text"
+                value={currentTable.tableKey}
+                onChange={(e) => setCurrentTable({ ...currentTable, tableKey: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50 font-mono"
+              />
+            </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Display Name</label>
               <input

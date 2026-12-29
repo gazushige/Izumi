@@ -5,6 +5,7 @@ import { itemDefinitions, levelTables, dagGraphs } from "../db/game-schema";
 import { eq, and } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
+import { generateItemKey } from "../lib/keys";
 import {
   getDagGraphsByTitle,
   getItemDefinitionsByTitle,
@@ -113,21 +114,24 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
   const titleId = c.req.param("titleId");
   const body = await c.req.json<ItemBody>().catch((): ItemBody => ({}));
 
-  if (!body.name || !body.itemId || !body.itemType) {
-    return c.json({ error: "Name, Item ID, and Item Type are required" }, 400);
+  if (!body.name || !body.itemType) {
+    return c.json({ error: "Name and Item Type are required" }, 400);
   }
 
   const db = createDb(c.env.DB);
+
+  // itemId は新規作成時に自動生成（未指定/空の場合）。指定があればそれを採用（緩いルール: 作成後も編集可）。
+  const itemId = body.itemId?.trim() || generateItemKey(body.itemType);
 
   // 同一タイトル内で itemId が重複していないか確認
   const existing = await db
     .select({ id: itemDefinitions.id })
     .from(itemDefinitions)
-    .where(and(eq(itemDefinitions.titleId, titleId), eq(itemDefinitions.itemId, body.itemId)))
+    .where(and(eq(itemDefinitions.titleId, titleId), eq(itemDefinitions.itemId, itemId)))
     .get();
 
   if (existing) {
-    return c.json({ error: `Item ID "${body.itemId}" already exists in this title.` }, 400);
+    return c.json({ error: `Item ID "${itemId}" already exists in this title.` }, 400);
   }
 
   // level_table_id の存在確認
@@ -150,7 +154,7 @@ masterAdminApi.post("/items/:titleId", requirePermission("contents", "create"), 
   await db.insert(itemDefinitions).values({
     id: newId,
     titleId,
-    itemId: body.itemId.trim(),
+    itemId,
     name: body.name.trim(),
     description: body.description?.trim() || "",
     iconUrl: body.iconUrl?.trim() || null,
@@ -193,8 +197,20 @@ masterAdminApi.put("/items/:id", requirePermission("contents", "update"), async 
     }
   }
 
+  const nextItemId = body.itemId !== undefined ? (body.itemId.trim() || target.itemId) : target.itemId;
+  if (nextItemId !== target.itemId) {
+    const dup = await db
+      .select({ id: itemDefinitions.id })
+      .from(itemDefinitions)
+      .where(and(eq(itemDefinitions.titleId, target.titleId), eq(itemDefinitions.itemId, nextItemId)))
+      .get();
+    if (dup) {
+      return c.json({ error: `Item ID "${nextItemId}" already exists in this title.` }, 400);
+    }
+  }
+
   await db.update(itemDefinitions).set({
-    itemId: body.itemId !== undefined ? body.itemId.trim() : target.itemId,
+    itemId: nextItemId,
     name: body.name !== undefined ? body.name.trim() : target.name,
     description: body.description !== undefined ? body.description.trim() : target.description,
     iconUrl: body.iconUrl !== undefined ? (body.iconUrl?.trim() || null) : target.iconUrl,

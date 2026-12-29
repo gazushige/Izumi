@@ -7,6 +7,7 @@ import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
 import { replayLotteryDraw } from "../services/gacha";
 import { getBundleById, invalidateGachaDefinitionCache } from "../lib/master-data-cache";
+import { generateKey, KEY_PREFIX } from "../lib/keys";
 
 export const gachaAdminApi = new Hono<{ Bindings: Env }>();
 gachaAdminApi.use("*", adminOnly);
@@ -111,7 +112,7 @@ gachaAdminApi.get("/:titleId", requirePermission("contents", "read"), async (c) 
 gachaAdminApi.post("/:titleId", requirePermission("contents", "create"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<any>().catch(() => ({}));
-  const gachaKey = String(body.gachaKey ?? "").trim();
+  let gachaKey = String(body.gachaKey ?? "").trim();
   const name = String(body.name ?? "").trim();
   const description = String(body.description ?? "");
   const bundleId = String(body.bundleId ?? "").trim();
@@ -119,7 +120,7 @@ gachaAdminApi.post("/:titleId", requirePermission("contents", "create"), async (
   const singleCost = Number(body.singleCost ?? 0);
   const multiCosts = parseMultiCosts(body.multiCosts);
   const isActive = body.isActive !== false;
-  if (!gachaKey) return c.json({ success: false, error: "gachaKey is required" }, 400);
+  if (!gachaKey) gachaKey = generateKey(KEY_PREFIX.gacha);
   if (!name) return c.json({ success: false, error: "name is required" }, 400);
   if (!bundleId) return c.json({ success: false, error: "bundleId is required" }, 400);
   if (!currencyCode) return c.json({ success: false, error: "currencyCode is required" }, 400);

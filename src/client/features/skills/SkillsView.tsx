@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Dict } from "../../types";
+import { generateKey, KEY_PREFIX } from "../../lib/keys";
 
 interface SkillItem {
   id: string;
@@ -453,7 +454,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           title="新規スキル登録"
           initialData={{
             id: "",
-            skillKey: "new_skill",
+            skillKey: generateKey(KEY_PREFIX.skill),
             name: "新しいスキル",
             skillType: "Active",
             element: "Fire",
@@ -512,7 +513,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           title="新規エフェクトデータ登録"
           initialData={{
             id: "",
-            effectKey: "eff_custom",
+            effectKey: generateKey(KEY_PREFIX.effect),
             name: "カスタム効果",
             effectType: "Damage",
             description: "効果の説明",
@@ -568,7 +569,7 @@ export function SkillsView({ dict, titleId, titleName, myRole }: { dict: Dict; t
           skillsList={skillsList}
           initialData={{
             id: `tree_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            graphKey: `tree_${Math.random().toString(36).substring(2, 7)}`,
+            graphKey: generateKey(KEY_PREFIX.skillTree),
             name: "新しいDAGツリー",
             description: "ツリーの説明",
             tags: ["new"],

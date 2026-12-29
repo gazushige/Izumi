@@ -5,6 +5,7 @@ import { levelTables, levelTableRows, effectData, paramsPatterns } from "../db/g
 import { eq } from "drizzle-orm";
 import { requirePermission } from "../middleware/require-permission";
 import { invalidateLevelTablesCache } from "../lib/master-data-cache";
+import { generateKey, KEY_PREFIX } from "../lib/keys";
 
 export const levelAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -40,17 +41,18 @@ levelAdminApi.get("/params-patterns/:titleId", requirePermission("contents", "re
 levelAdminApi.post("/params-patterns/:titleId", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<any>().catch(() => null);
-  if (!body || !body.patternKey || !body.name) return c.json({ error: "Invalid payload" }, 400);
+  if (!body || !body.name) return c.json({ error: "Invalid payload" }, 400);
 
   const db = createDb(c.env.DB);
   const patternId = body.id || `pp_${Date.now()}`;
+  const patternKey = String(body.patternKey || "").trim() || generateKey(KEY_PREFIX.paramsPattern);
 
   try {
     const existing = await db.select().from(paramsPatterns).where(eq(paramsPatterns.id, patternId)).get();
 
     if (existing) {
       await db.update(paramsPatterns).set({
-        patternKey: body.patternKey,
+        patternKey,
         name: body.name,
         description: body.description || "",
         paramDefs: JSON.stringify(body.paramDefs || []),
@@ -60,7 +62,7 @@ levelAdminApi.post("/params-patterns/:titleId", requirePermission("contents", "u
       await db.insert(paramsPatterns).values({
         id: patternId,
         titleId,
-        patternKey: body.patternKey,
+        patternKey,
         name: body.name,
         description: body.description || "",
         paramDefs: JSON.stringify(body.paramDefs || []),
@@ -151,10 +153,11 @@ levelAdminApi.get("/level-tables/:titleId", requirePermission("contents", "read"
 levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<any>().catch(() => null);
-  if (!body || !body.tableKey) return c.json({ error: "Invalid payload" }, 400);
+  if (!body) return c.json({ error: "Invalid payload" }, 400);
 
   const db = createDb(c.env.DB);
   const tableId = body.id || `lt_${Date.now()}`;
+  const tableKey = String(body.tableKey || "").trim() || generateKey(KEY_PREFIX.levelTable);
 
   try {
     // 既存チェック
@@ -162,7 +165,7 @@ levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "upda
 
     if (existing) {
       await db.update(levelTables).set({
-        tableKey: body.tableKey,
+        tableKey,
         description: body.description,
         maxLevel: body.maxLevel,
         tags: JSON.stringify(body.tags || []),
@@ -177,7 +180,7 @@ levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "upda
       await db.insert(levelTables).values({
         id: tableId,
         titleId,
-        tableKey: body.tableKey,
+        tableKey,
         description: body.description || "",
         maxLevel: body.maxLevel || 1,
         tags: JSON.stringify(body.tags || []),
@@ -253,17 +256,18 @@ levelAdminApi.get("/effect-data/:titleId", requirePermission("contents", "read")
 levelAdminApi.post("/effect-data/:titleId", requirePermission("contents", "update"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<any>().catch(() => null);
-  if (!body || !body.effectKey || !body.name) return c.json({ error: "Invalid payload" }, 400);
+  if (!body || !body.name) return c.json({ error: "Invalid payload" }, 400);
 
   const db = createDb(c.env.DB);
   const effId = body.id || `eff_${Date.now()}`;
+  const effectKey = String(body.effectKey || "").trim() || generateKey(KEY_PREFIX.effect);
 
   try {
     const existing = await db.select().from(effectData).where(eq(effectData.id, effId)).get();
 
     if (existing) {
       await db.update(effectData).set({
-        effectKey: body.effectKey,
+        effectKey,
         name: body.name,
         description: body.description || "",
         tags: JSON.stringify(body.tags || []),
@@ -274,7 +278,7 @@ levelAdminApi.post("/effect-data/:titleId", requirePermission("contents", "updat
       await db.insert(effectData).values({
         id: effId,
         titleId,
-        effectKey: body.effectKey,
+        effectKey,
         name: body.name,
         description: body.description || "",
         tags: JSON.stringify(body.tags || []),

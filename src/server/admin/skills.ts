@@ -12,6 +12,7 @@ import {
   invalidateSkillsCache,
   masterCacheKeys,
 } from "../lib/master-data-cache";
+import { generateKey, KEY_PREFIX } from "../lib/keys";
 
 export const skillsAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -47,7 +48,7 @@ skillsAdminApi.get("/effects/:titleId", requirePermission("dashboard", "read"), 
 skillsAdminApi.post("/effects/:titleId", requirePermission("contents", "create"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<{
-    effectKey: string;
+    effectKey?: string;
     name: string;
     description?: string;
     tags?: string[];
@@ -55,17 +56,18 @@ skillsAdminApi.post("/effects/:titleId", requirePermission("contents", "create")
     parameters?: string;
   }>();
 
-  if (!body.effectKey || !body.name || !body.effectType) {
-    return c.json({ success: false, error: "effectKey, name, and effectType are required" }, 400);
+  if (!body.name || !body.effectType) {
+    return c.json({ success: false, error: "name and effectType are required" }, 400);
   }
 
   const db = createDb(c.env.DB);
   const id = generateId("eff");
+  const effectKey = String(body.effectKey || "").trim() || generateKey(KEY_PREFIX.effect);
   try {
     await db.insert(effectData).values({
       id,
       titleId,
-      effectKey: body.effectKey,
+      effectKey,
       name: body.name,
       description: body.description || "",
       tags: JSON.stringify(body.tags || []),
@@ -151,7 +153,7 @@ skillsAdminApi.get("/skills/:titleId", requirePermission("dashboard", "read"), a
 skillsAdminApi.post("/skills/:titleId", requirePermission("contents", "create"), async (c) => {
   const titleId = c.req.param("titleId");
   const body = await c.req.json<{
-    skillKey: string;
+    skillKey?: string;
     name: string;
     skillType: string;
     element?: string;
@@ -163,17 +165,18 @@ skillsAdminApi.post("/skills/:titleId", requirePermission("contents", "create"),
     icon?: string;
   }>();
 
-  if (!body.skillKey || !body.name || !body.skillType) {
-    return c.json({ success: false, error: "skillKey, name, and skillType are required" }, 400);
+  if (!body.name || !body.skillType) {
+    return c.json({ success: false, error: "name and skillType are required" }, 400);
   }
 
   const db = createDb(c.env.DB);
   const id = generateId("sk");
+  const skillKey = String(body.skillKey || "").trim() || generateKey(KEY_PREFIX.skill);
   try {
     await db.insert(skills).values({
       id,
       titleId,
-      skillKey: body.skillKey,
+      skillKey,
       name: body.name,
       skillType: body.skillType,
       element: body.element || "",
@@ -318,8 +321,8 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
     }>;
   }>();
 
-  if (!body.graphKey || !body.name) {
-    return c.json({ success: false, error: "graphKey and name are required" }, 400);
+  if (!body.name) {
+    return c.json({ success: false, error: "name is required" }, 400);
   }
 
   const db = createDb(c.env.DB);
@@ -327,6 +330,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
 
   try {
     const existing = await db.select().from(dagGraphs).where(and(eq(dagGraphs.id, treeId), eq(dagGraphs.titleId, titleId))).get();
+    const graphKey = String(body.graphKey || "").trim() || existing?.graphKey || generateKey(KEY_PREFIX.skillTree);
     if (existing) {
       await db.delete(dagEdges).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, existing.graphKey))).run();
       await db.delete(dagNodes).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, existing.graphKey))).run();
@@ -336,7 +340,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
     await db.insert(dagGraphs).values({
       id: treeId,
       titleId,
-      graphKey: body.graphKey,
+      graphKey,
       name: body.name,
       description: body.description || "",
       tags: JSON.stringify(body.tags || []),
@@ -350,7 +354,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
       await db.insert(dagNodes).values({
         id: dbNodeId,
         titleId,
-        graphKey: body.graphKey,
+        graphKey,
         nodeKey: n.nodeKey,
         name: n.name,
         description: JSON.stringify({
@@ -373,7 +377,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
           await db.insert(dagEdges).values({
             id: generateId("edge"),
             titleId,
-            graphKey: body.graphKey,
+            graphKey,
             fromNodeId: fromId,
             toNodeId: toId,
           }).run();

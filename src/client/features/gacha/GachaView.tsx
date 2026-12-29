@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from "react";
+import { generateKey, KEY_PREFIX } from "../../lib/keys";
 import type { Dict } from "../../types";
 
 type GachaPullOption = { count: number; cost: number };
@@ -50,7 +51,7 @@ export function GachaView({ titleId, titleName }: Props) {
     return gachas.filter((g) => [g.id, g.gachaKey, g.name, g.description, g.bundleId, bundleName(g.bundleId), g.currencyCode].join(" ").toLowerCase().includes(q));
   }, [gachas, searchQuery, bundles]);
 
-  const openAdd = () => { setForm({ gachaKey: "", name: "", description: "", bundleId: bundles[0]?.id ?? "", currencyCode: currencies.find(c=>c.isActive)?.currencyCode ?? currencies[0]?.currencyCode ?? "", singleCost: 0, isActive: true, pityType: "", pityThreshold: 100, pityItemId: "", pityRateMultiplier: 2 }); setMultiCosts([{ count: 10, cost: 0 }]); setFormErrors([]); setEditing(null); setIsAdding(true); };
+  const openAdd = () => { setForm({ gachaKey: generateKey(KEY_PREFIX.gacha), name: "", description: "", bundleId: bundles[0]?.id ?? "", currencyCode: currencies.find(c=>c.isActive)?.currencyCode ?? currencies[0]?.currencyCode ?? "", singleCost: 0, isActive: true, pityType: "", pityThreshold: 100, pityItemId: "", pityRateMultiplier: 2 }); setMultiCosts([{ count: 10, cost: 0 }]); setFormErrors([]); setEditing(null); setIsAdding(true); };
   const openEdit = (g: Gacha) => { setForm({ gachaKey: g.gachaKey, name: g.name, description: g.description, bundleId: g.bundleId, currencyCode: g.currencyCode, singleCost: g.singleCost, isActive: g.isActive, pityType: (g.pityType ?? "") as any, pityThreshold: g.pityThreshold ?? 100, pityItemId: g.pityItemId ?? "", pityRateMultiplier: g.pityRateMultiplier ?? 2 }); setMultiCosts(g.multiCosts.map((m) => ({ ...m }))); setFormErrors([]); setEditing(g); setIsAdding(false); };
   const closeModal = () => { setIsAdding(false); setEditing(null); setFormErrors([]); };
 

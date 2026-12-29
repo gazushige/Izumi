@@ -1,6 +1,7 @@
 // マスターデータ（Item Definitions）の管理画面（DB連携版）
 import { useState, useEffect } from "react";
 import type { Dict } from "../../types";
+import { generateItemKey } from "../../lib/keys";
 
 export interface ItemDefinition {
   id: string;
@@ -253,7 +254,17 @@ export function MasterDataView({ dict, titleId, titleName, myRole }: { dict: Dic
           </button>
           <button
             onClick={() => {
-              setFormData({ itemType: "Equipment", rarity: 1, maxStack: 99, tags: [], iconUrl: "", levelTableId: null, skillTreeId: null });
+              const itemType = "Equipment" as const;
+              setFormData({
+                itemId: generateItemKey(itemType),
+                itemType,
+                rarity: 1,
+                maxStack: 99,
+                tags: [],
+                iconUrl: "",
+                levelTableId: null,
+                skillTreeId: null,
+              });
               setIsAdding(true);
             }}
             className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition shadow-sm flex items-center gap-2"

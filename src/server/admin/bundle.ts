@@ -6,6 +6,7 @@ import { bundles } from "../db/game-schema";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
 import { getBundlesByTitle, getItemDefinitionsByTitle, invalidateBundleCache } from "../lib/master-data-cache";
+import { generateKey, KEY_PREFIX } from "../lib/keys";
 
 export const bundleAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -147,12 +148,12 @@ bundleAdminApi.post("/:titleId", requirePermission("contents", "create"), async 
   const titleId = c.req.param("titleId");
   const body = await c.req.json<BundleBody>().catch(() => ({} as BundleBody));
 
-  const bundleKey = typeof body.bundleKey === "string" ? body.bundleKey.trim() : "";
+  let bundleKey = typeof body.bundleKey === "string" ? body.bundleKey.trim() : "";
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
   const tags = parseStringArray(body.tags);
 
-  if (!bundleKey) return c.json({ error: "bundleKey is required." }, 400);
+  if (!bundleKey) bundleKey = generateKey(KEY_PREFIX.bundle);
   if (!name) return c.json({ error: "name is required." }, 400);
 
   const normalized = normalizeItems(body.items);
