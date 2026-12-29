@@ -1,0 +1,1 @@
+ALTER TABLE `params_patterns` ADD `description` text;

@@ -4,6 +4,7 @@ import { createDb } from "../db";
 import { levelTables, levelTableRows, effectData, paramsPatterns } from "../db/game-schema";
 import { eq } from "drizzle-orm";
 import { requirePermission } from "../middleware/require-permission";
+import { invalidateLevelTablesCache } from "../lib/master-data-cache";
 
 export const levelAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -198,6 +199,7 @@ levelAdminApi.post("/level-tables/:titleId", requirePermission("contents", "upda
       }
     }
 
+    await invalidateLevelTablesCache(c.env.CACHE, titleId);
     return c.json({ success: true, tableId });
   } catch (err: any) {
     return c.json({ error: err?.message || "Failed to save level table" }, 500);
@@ -209,8 +211,10 @@ levelAdminApi.delete("/level-tables/:tableId", requirePermission("contents", "de
   const tableId = c.req.param("tableId");
   const db = createDb(c.env.DB);
   try {
+    const target = await db.select({ titleId: levelTables.titleId }).from(levelTables).where(eq(levelTables.id, tableId)).get();
     await db.delete(levelTableRows).where(eq(levelTableRows.tableId, tableId)).run();
     await db.delete(levelTables).where(eq(levelTables.id, tableId)).run();
+    if (target) await invalidateLevelTablesCache(c.env.CACHE, target.titleId);
     return c.json({ success: true });
   } catch (err: any) {
     return c.json({ error: err?.message || "Failed to delete" }, 500);

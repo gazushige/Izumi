@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createDb } from "../db";
 import type { Env } from "../auth";
 import { bundles } from "../db/game-schema";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
-import { getItemDefinitionsByTitle } from "../lib/item-definition-cache";
+import { getBundlesByTitle, getItemDefinitionsByTitle, invalidateBundleCache } from "../lib/master-data-cache";
 
 export const bundleAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -136,14 +136,10 @@ bundleAdminApi.get("/:titleId", requirePermission("dashboard", "read"), async (c
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
 
-  const rows = await db
-    .select()
-    .from(bundles)
-    .where(eq(bundles.titleId, titleId))
-    .orderBy(desc(bundles.updatedAt))
-    .all();
+  const rows = await getBundlesByTitle(db, c.env.CACHE, titleId);
+  const sorted = [...rows].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 
-  return c.json({ success: true, bundles: rows.map(formatBundle) });
+  return c.json({ success: true, bundles: sorted.map(formatBundle) });
 });
 
 // 2. バンドル作成
@@ -187,6 +183,8 @@ bundleAdminApi.post("/:titleId", requirePermission("contents", "create"), async 
     items: JSON.stringify(normalized.items),
     version: 1,
   }).run();
+
+  await invalidateBundleCache(c.env.CACHE, { titleId, bundleId: id });
 
   return c.json({ success: true, id });
 });
@@ -247,6 +245,8 @@ bundleAdminApi.put("/:id", requirePermission("contents", "update"), async (c) =>
     updatedAt: Date.now(),
   }).where(eq(bundles.id, id)).run();
 
+  await invalidateBundleCache(c.env.CACHE, { titleId: target.titleId, bundleId: id });
+
   return c.json({ success: true });
 });
 
@@ -259,5 +259,6 @@ bundleAdminApi.delete("/:id", requirePermission("contents", "delete"), async (c)
   if (!target) return c.json({ error: "Bundle not found" }, 404);
 
   await db.delete(bundles).where(eq(bundles.id, id)).run();
+  await invalidateBundleCache(c.env.CACHE, { titleId: target.titleId, bundleId: id });
   return c.json({ success: true });
 });

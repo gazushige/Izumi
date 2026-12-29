@@ -5,6 +5,13 @@ import { skills, effectData, dagGraphs, dagNodes, dagEdges } from "../db/game-sc
 import { eq, and, desc } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
+import {
+  getOrSetMasterCache,
+  getSkillsByTitle,
+  invalidateDagGraphsCache,
+  invalidateSkillsCache,
+  masterCacheKeys,
+} from "../lib/master-data-cache";
 
 export const skillsAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -113,7 +120,8 @@ skillsAdminApi.get("/skills/:titleId", requirePermission("dashboard", "read"), a
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
 
-  const list = await db.select().from(skills).where(eq(skills.titleId, titleId)).orderBy(desc(skills.createdAt)).all();
+  const rows = await getSkillsByTitle(db, c.env.CACHE, titleId);
+  const list = [...rows].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   const formatted = list.map((s) => {
     let effKey = "";
     try {
@@ -175,6 +183,7 @@ skillsAdminApi.post("/skills/:titleId", requirePermission("contents", "create"),
       effectData: JSON.stringify({ effectKey: body.effectKey || "" }),
       iconUrl: body.icon || "✨",
     }).run();
+    await invalidateSkillsCache(c.env.CACHE, titleId);
     return c.json({ success: true, id });
   } catch (e: any) {
     return c.json({ success: false, error: e.message || "Failed to create skill" }, 400);
@@ -210,6 +219,7 @@ skillsAdminApi.put("/skills/:titleId/:id", requirePermission("contents", "update
     iconUrl: body.icon || "✨",
   }).where(and(eq(skills.id, id), eq(skills.titleId, titleId))).run();
 
+  await invalidateSkillsCache(c.env.CACHE, titleId);
   return c.json({ success: true });
 });
 
@@ -218,6 +228,7 @@ skillsAdminApi.delete("/skills/:titleId/:id", requirePermission("contents", "del
   const id = c.req.param("id");
   const db = createDb(c.env.DB);
   await db.delete(skills).where(and(eq(skills.id, id), eq(skills.titleId, titleId))).run();
+  await invalidateSkillsCache(c.env.CACHE, titleId);
   return c.json({ success: true });
 });
 
@@ -230,10 +241,11 @@ skillsAdminApi.get("/trees/:titleId", requirePermission("dashboard", "read"), as
   const titleId = c.req.param("titleId");
   const db = createDb(c.env.DB);
 
-  const graphs = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
-  const trees = [];
+  const trees = await getOrSetMasterCache(c.env.CACHE, masterCacheKeys.dagTreesByTitle(titleId), async () => {
+    const graphs = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
+    const result: any[] = [];
 
-  for (const g of graphs) {
+    for (const g of graphs) {
     const nodesList = await db.select().from(dagNodes).where(and(eq(dagNodes.titleId, titleId), eq(dagNodes.graphKey, g.graphKey))).all();
     const edgesList = await db.select().from(dagEdges).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, g.graphKey))).all();
 
@@ -268,7 +280,7 @@ skillsAdminApi.get("/trees/:titleId", requirePermission("dashboard", "read"), as
       };
     });
 
-    trees.push({
+    result.push({
       id: g.id,
       graphKey: g.graphKey,
       name: g.name,
@@ -278,6 +290,9 @@ skillsAdminApi.get("/trees/:titleId", requirePermission("dashboard", "read"), as
       nodes: formattedNodes,
     });
   }
+
+    return result;
+  });
 
   return c.json({ success: true, trees });
 });
@@ -366,6 +381,7 @@ skillsAdminApi.post("/trees/:titleId", requirePermission("contents", "create"), 
       }
     }
 
+    await invalidateDagGraphsCache(c.env.CACHE, titleId);
     return c.json({ success: true, id: treeId });
   } catch (e: any) {
     return c.json({ success: false, error: e.message || "Failed to save tree" }, 400);
@@ -382,6 +398,7 @@ skillsAdminApi.delete("/trees/:titleId/:id", requirePermission("contents", "dele
     await db.delete(dagEdges).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, graph.graphKey))).run();
     await db.delete(dagNodes).where(and(eq(dagEdges.titleId, titleId), eq(dagEdges.graphKey, graph.graphKey))).run();
     await db.delete(dagGraphs).where(eq(dagGraphs.id, id)).run();
+    await invalidateDagGraphsCache(c.env.CACHE, titleId);
   }
 
   return c.json({ success: true });

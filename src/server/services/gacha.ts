@@ -2,8 +2,6 @@
 import { createDb } from "../db";
 import {
   accountCurrencyBalances,
-  bundles,
-  currencyDefinitions,
   gachaDefinitions,
   gachaDrawLogs,
   gachaPityCounters,
@@ -11,7 +9,12 @@ import {
   players,
 } from "../db/game-schema";
 import { applyCurrencyTransaction } from "./economy";
-import { getItemDefinitionsByTitle } from "../lib/item-definition-cache";
+import {
+  getBundleById,
+  getCurrencyDefinitionByCode,
+  getGachaDefinitionByKey,
+  getItemDefinitionsByTitle,
+} from "../lib/master-data-cache";
 
 type DB = ReturnType<typeof createDb>;
 
@@ -415,9 +418,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput, kv?: KVNamesp
     throw new Error("player not found for this account/title");
   }
 
-  const gacha = await db.select().from(gachaDefinitions)
-    .where(and(eq(gachaDefinitions.titleId, input.titleId), eq(gachaDefinitions.gachaKey, input.gachaKey)))
-    .get();
+  const gacha = await getGachaDefinitionByKey(db, kv, input.titleId, input.gachaKey);
   if (!gacha) throw new Error("gacha not found");
   if (!gacha.isActive) throw new Error("gacha is inactive");
 
@@ -425,7 +426,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput, kv?: KVNamesp
   const costAmount = resolveCost(gacha, pullCount);
   const pityConfig = normalizePityConfig(gacha);
 
-  const bundle = await db.select().from(bundles).where(eq(bundles.id, gacha.bundleId)).get();
+  const bundle = await getBundleById(db, kv, gacha.bundleId);
   if (!bundle || bundle.titleId !== input.titleId) throw new Error("bundle not found");
   const bundleItems = parseJson<BundleItem[]>(bundle.items, []).filter((it) => it && typeof it.itemId === "string");
   if (bundleItems.length === 0) throw new Error("bundle has no items");
@@ -482,9 +483,7 @@ export async function drawLottery(db: DB, input: DrawLotteryInput, kv?: KVNamesp
       });
 
       // Enforce "free gems only for now" for gacha draws.
-      const currency = await tx.select().from(currencyDefinitions)
-        .where(and(eq(currencyDefinitions.titleId, input.titleId), eq(currencyDefinitions.currencyCode, gacha.currencyCode)))
-        .get();
+      const currency = await getCurrencyDefinitionByCode(db, kv, input.titleId, gacha.currencyCode);
       if (!currency) throw new Error("currency definition not found");
       if (currency.balancePolicy !== "free_only") {
         // Product rule (temporary): gacha uses free gems only.

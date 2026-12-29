@@ -5,7 +5,12 @@ import { itemDefinitions, levelTables, dagGraphs } from "../db/game-schema";
 import { eq, and } from "drizzle-orm";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
-import { getItemDefinitionsByTitle, invalidateItemDefinitionsCache } from "../lib/item-definition-cache";
+import {
+  getDagGraphsByTitle,
+  getItemDefinitionsByTitle,
+  getLevelTablesByTitle,
+  invalidateItemDefinitionsCache,
+} from "../lib/master-data-cache";
 
 export const masterAdminApi = new Hono<{ Bindings: Env }>();
 
@@ -85,7 +90,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
   }));
 
   // レベルテーブル一覧もあわせて返す（モーダル用）
-  const ltRows = await db.select().from(levelTables).where(eq(levelTables.titleId, titleId)).all();
+  const ltRows = await getLevelTablesByTitle(db, c.env.CACHE, titleId);
   const levelTablesList = ltRows.map((lt) => ({
     id: lt.id,
     tableKey: lt.tableKey,
@@ -93,7 +98,7 @@ masterAdminApi.get("/items/:titleId", requirePermission("dashboard", "read"), as
   }));
 
   // スキルツリー（DAGグラフ）一覧もあわせて返す（モーダル用）
-  const stRows = await db.select().from(dagGraphs).where(eq(dagGraphs.titleId, titleId)).all();
+  const stRows = await getDagGraphsByTitle(db, c.env.CACHE, titleId);
   const skillTreesList = stRows.map((st) => ({
     id: st.id,
     graphKey: st.graphKey,

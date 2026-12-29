@@ -218,7 +218,8 @@ export const paramsPatterns = sqliteTable(
     id: text("id").primaryKey(),
     titleId: text("title_id").notNull(),
     patternKey: text("pattern_key").notNull(), // 繝代ち繝ｼ繝ｳ隴伜挨繧ｭ繝ｼ (萓・ "standard_rpg_stats")
-    name: text("name").notNull(), // 繝代ち繝ｼ繝ｳ蜷・    description: text("description"),
+    name: text("name").notNull(), // 繝代ち繝ｼ繝ｳ蜷・    
+    description: text("description"),
     paramDefs: text("param_defs").default("[]").notNull(), // JSON: LevelParamDefDTO[]
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),

@@ -169,6 +169,13 @@
       "when": 1798504245373,
       "tag": "0023_gacha_pity",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798509090924,
+      "tag": "0024_lame_vampiro",
+      "breakpoints": true
     }
   ]
 }

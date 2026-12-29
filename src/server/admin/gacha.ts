@@ -2,10 +2,11 @@
 import { and, eq } from "drizzle-orm";
 import { createDb } from "../db";
 import type { Env } from "../auth";
-import { bundles, gachaDefinitions } from "../db/game-schema";
+import { gachaDefinitions } from "../db/game-schema";
 import { adminOnly } from "../middleware/admin";
 import { requirePermission } from "../middleware/require-permission";
 import { replayLotteryDraw } from "../services/gacha";
+import { getBundleById, invalidateGachaDefinitionCache } from "../lib/master-data-cache";
 
 export const gachaAdminApi = new Hono<{ Bindings: Env }>();
 gachaAdminApi.use("*", adminOnly);
@@ -66,9 +67,9 @@ function toDto(row: typeof gachaDefinitions.$inferSelect) {
   };
 }
 
-async function validatePityAgainstBundle(db: ReturnType<typeof createDb>, titleId: string, bundleId: string, pityItemId: string) {
-  const bundle = await db.select().from(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.titleId, titleId))).get();
-  if (!bundle) return "bundle not found in this title";
+async function validatePityAgainstBundle(db: ReturnType<typeof createDb>, kv: KVNamespace | undefined, titleId: string, bundleId: string, pityItemId: string) {
+  const bundle = await getBundleById(db, kv, bundleId);
+  if (!bundle || bundle.titleId !== titleId) return "bundle not found in this title";
   let items: any[] = [];
   try { const p = JSON.parse(bundle.items || "[]"); if (Array.isArray(p)) items = p; } catch {}
   const found = items.some((it: any) => String(it?.itemId) === pityItemId);
@@ -127,10 +128,10 @@ gachaAdminApi.post("/:titleId", requirePermission("contents", "create"), async (
   if (pity.error) return c.json({ success: false, error: pity.error }, 400);
 
   const db = createDb(c.env.DB);
-  const bundle = await db.select().from(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.titleId, titleId))).get();
-  if (!bundle) return c.json({ success: false, error: "bundle not found in this title" }, 400);
+  const bundle = await getBundleById(db, c.env.CACHE, bundleId);
+  if (!bundle || bundle.titleId !== titleId) return c.json({ success: false, error: "bundle not found in this title" }, 400);
   if (pity.pityItemId) {
-    const perr = await validatePityAgainstBundle(db, titleId, bundleId, pity.pityItemId);
+    const perr = await validatePityAgainstBundle(db, c.env.CACHE, titleId, bundleId, pity.pityItemId);
     if (perr) return c.json({ success: false, error: perr }, 400);
   }
 
@@ -143,6 +144,7 @@ gachaAdminApi.post("/:titleId", requirePermission("contents", "create"), async (
     if (msg.includes("UNIQUE")) return c.json({ success: false, error: "gachaKey already exists" }, 409);
     throw e;
   }
+  await invalidateGachaDefinitionCache(c.env.CACHE, { titleId, gachaKey });
   const row = await db.select().from(gachaDefinitions).where(eq(gachaDefinitions.id, id)).get();
   return c.json({ success: true, gacha: row ? toDto(row) : null });
 });
@@ -172,10 +174,10 @@ gachaAdminApi.put("/:id", requirePermission("contents", "update"), async (c) => 
     : { pityType: (existing.pityType as any) ?? null, pityThreshold: existing.pityThreshold ?? null, pityItemId: existing.pityItemId ?? null, pityRateMultiplier: existing.pityRateMultiplier ?? null, error: undefined as string | undefined };
   if (pity.error) return c.json({ success: false, error: pity.error }, 400);
 
-  const bundle = await db.select().from(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.titleId, existing.titleId))).get();
-  if (!bundle) return c.json({ success: false, error: "bundle not found in this title" }, 400);
+  const bundle = await getBundleById(db, c.env.CACHE, bundleId);
+  if (!bundle || bundle.titleId !== existing.titleId) return c.json({ success: false, error: "bundle not found in this title" }, 400);
   if (pity.pityItemId) {
-    const perr = await validatePityAgainstBundle(db, existing.titleId, bundleId, pity.pityItemId);
+    const perr = await validatePityAgainstBundle(db, c.env.CACHE, existing.titleId, bundleId, pity.pityItemId);
     if (perr) return c.json({ success: false, error: perr }, 400);
   }
 
@@ -185,6 +187,11 @@ gachaAdminApi.put("/:id", requirePermission("contents", "update"), async (c) => 
     const msg = String(e?.message ?? e);
     if (msg.includes("UNIQUE")) return c.json({ success: false, error: "gachaKey already exists" }, 409);
     throw e;
+  }
+  // Invalidate both old and new keys (key may have changed).
+  await invalidateGachaDefinitionCache(c.env.CACHE, { titleId: existing.titleId, gachaKey: existing.gachaKey });
+  if (gachaKey !== existing.gachaKey) {
+    await invalidateGachaDefinitionCache(c.env.CACHE, { titleId: existing.titleId, gachaKey });
   }
   const row = await db.select().from(gachaDefinitions).where(eq(gachaDefinitions.id, id)).get();
   return c.json({ success: true, gacha: row ? toDto(row) : null });
@@ -196,5 +203,6 @@ gachaAdminApi.delete("/:id", requirePermission("contents", "delete"), async (c) 
   const existing = await db.select().from(gachaDefinitions).where(eq(gachaDefinitions.id, id)).get();
   if (!existing) return c.json({ success: false, error: "not found" }, 404);
   await db.delete(gachaDefinitions).where(eq(gachaDefinitions.id, id));
+  await invalidateGachaDefinitionCache(c.env.CACHE, { titleId: existing.titleId, gachaKey: existing.gachaKey });
   return c.json({ success: true });
 });
